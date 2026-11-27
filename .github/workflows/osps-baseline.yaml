@@ -1,0 +1,66 @@
+# SPDX-FileCopyrightText: Copyright 2026 The Policy Labs Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+---
+# Reusable OSPS Baseline workflow: runs the osps-baseline action in a job of
+# its own.
+#
+# What it adds over using the action as a step is the signer. The evidence
+# is signed keyless with the identity of this workflow, in a job the caller
+# cannot add steps to, so a policy can trust one identity for the evidence of
+# every repository instead of each repository's own. Call it from a workflow
+# triggered on push:
+#
+#   jobs:
+#     compliance:
+#       permissions:
+#         id-token: write
+#         contents: read
+#         actions: read
+#       uses: policylabs/actions/.github/workflows/osps-baseline.yaml@<sha> # <version>
+name: OSPS Baseline
+
+on:
+  workflow_call:
+    # The inputs of the osps-baseline action. The defaults are repeated here:
+    # an input passed on empty would replace the action's default.
+    inputs:
+      policy:
+        description: AMPEL policy or policy set to evaluate the evidence against
+        type: string
+        required: false
+        # TODO: Pin this once we finalize the policy group
+        default: git+https://github.com/carabiner-dev/policies#sets/baseline/osps-baseline.policy.json
+      branch:
+        description: Branch to evaluate, defaults to the repository's default.
+        type: string
+        required: false
+        default: ''
+      slsa-source-workflow:
+        description: Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it.
+        type: string
+        required: false
+        default: SLSA Source
+      fail-on-policy:
+        description: Fail the job when the policy evaluation does not pass
+        type: boolean
+        required: false
+        default: false
+
+permissions: {}
+
+jobs:
+  osps-baseline:
+    name: Attest and evaluate
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # To sign the attestations keyless
+      contents: read
+      actions: read   # Download the SLSA source provenance from another workflow run
+    steps:
+      - name: Evaluate the OSPS Baseline
+        uses: $/osps-baseline
+        with:
+          policy: ${{ inputs.policy }}
+          branch: ${{ inputs.branch }}
+          slsa-source-workflow: ${{ inputs.slsa-source-workflow }}
+          fail-on-policy: ${{ inputs.fail-on-policy }}

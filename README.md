@@ -2,8 +2,8 @@
 
 This repository contains reusable GitHub Actions for the 🔴🟡🟢 AMPEL supply
 chain policy engine: verifying artifacts against security policies, downloading
-files that have to pass one and installing AMPEL into the runner
-environment.
+files that have to pass one, evaluating a repository against the OSPS Baseline
+and installing AMPEL into the runner environment.
 
 These actions moved here from `carabiner-dev/actions`.
 
@@ -142,6 +142,58 @@ this action verifies.
 | --- | --- |
 | `path` | Path of the verified file |
 | `sha256` | SHA-256 digest of the verified file |
+
+### osps-baseline
+
+The `osps-baseline` action evaluates the repository that calls it against an
+[OSPS Baseline](https://baseline.openssf.org) policy. It gathers signed
+evidence about the repository (SBOM, committed policy files, GitHub settings,
+Scorecard, tests, vulnerabilities and VEX), packs it into one
+`attestations.jsonl`, uploaded as a workflow artifact, and evaluates it with
+🔴🟡🟢 AMPEL.
+
+#### Usage
+
+Use it as the only step of a job, in a workflow triggered on push. The action
+checks out the repository itself:
+
+```yaml
+jobs:
+  compliance:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write # To sign the attestations keyless
+      contents: read
+      actions: read   # Download the SLSA source provenance from another workflow run
+    steps:
+      - uses: policylabs/actions/osps-baseline@<sha> # <version>
+```
+
+The evidence is signed keyless with the identity of the calling workflow.
+
+When a policy has to trust one signer for the evidence of every repository,
+call the reusable workflow instead. It runs the action in a job of its own,
+which the caller cannot add steps to, and the evidence is signed with the
+identity of that workflow. It takes the same inputs:
+
+```yaml
+jobs:
+  compliance:
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    uses: policylabs/actions/.github/workflows/osps-baseline.yaml@<sha> # <version>
+```
+
+#### Inputs
+
+| Input | Required | Default | Description |
+| --- | --- | --- | --- |
+| `policy` | No | The OSPS Baseline policy set | AMPEL policy or policy set to evaluate the evidence against |
+| `branch` | No | The default branch | Branch to evaluate |
+| `slsa-source-workflow` | No | `SLSA Source` | Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it |
+| `fail-on-policy` | No | `false` | Fail the job when the policy evaluation does not pass |
 
 ### Available Installers
 
