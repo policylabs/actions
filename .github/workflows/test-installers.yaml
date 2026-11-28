@@ -101,6 +101,104 @@ jobs:
         env:
           OUTCOME: ${{ steps.untrusted-org.outcome }}
 
+  # The general action: any file, verified against a policy. The file here is
+  # a release binary and the policy checks its SLSA provenance, with the
+  # build point and the signer of the repository it was built in.
+  test-download-and-verify-file:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    env:
+      RELEASE: https://github.com/carabiner-dev/snappy/releases/download/v0.2.4
+      POLICY: git+https://github.com/carabiner-dev/policies@eed2d09ac2a7f8f5238a24b30492e378d8d77ad3#slsa/slsa-build-point.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Name the binary of this platform
+        id: binary
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            Linux)   os=linux ext="" ;;
+            macOS)   os=darwin ext="" ;;
+            Windows) os=windows ext=".exe" ;;
+          esac
+          case "$RUNNER_ARCH" in
+            X64)   arch=amd64 ;;
+            ARM64) arch=arm64 ;;
+          esac
+          echo "name=snappy-v0.2.4-${os}-${arch}${ext}" >> "$GITHUB_OUTPUT"
+
+      - name: Download and verify a file
+        id: verified
+        uses: ./download-and-verify
+        with:
+          url: ${{ env.RELEASE }}/${{ steps.binary.outputs.name }}
+          path: verified/snappy
+          executable: 'true'
+          collector: ${{ env.RELEASE }}/snappy-v0.2.4.provenance.json
+          policy: ${{ env.POLICY }}
+          context: buildPoint:git+ssh://github.com/carabiner-dev/snappy
+          signers: |
+            sigstore(regexp)::https://token\.actions\.githubusercontent\.com::https://github\.com/carabiner-dev/snappy/\.github/workflows/release\.yaml@refs/tags/[^/]+
+
+      - name: Check the verified file
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$VERIFIED_PATH" != "verified/snappy" ]; then
+            echo "::error::unexpected path output: ${VERIFIED_PATH}"
+            exit 1
+          fi
+          if command -v sha256sum >/dev/null 2>&1; then
+            actual="$(sha256sum "$VERIFIED_PATH" | awk '{print $1}')"
+          else
+            actual="$(shasum -a 256 "$VERIFIED_PATH" | awk '{print $1}')"
+          fi
+          if [ "$actual" != "$VERIFIED_SHA256" ]; then
+            echo "::error::sha256 output ${VERIFIED_SHA256} is not the digest of the file (${actual})"
+            exit 1
+          fi
+          "./${VERIFIED_PATH}" version
+        env:
+          VERIFIED_PATH: ${{ steps.verified.outputs.path }}
+          VERIFIED_SHA256: ${{ steps.verified.outputs.sha256 }}
+
+      # The same file with a signer that did not sign its provenance: the
+      # action has to fail and leave nothing behind.
+      - name: A file that does not pass the policy is rejected
+        id: rejected
+        continue-on-error: true
+        uses: ./download-and-verify
+        with:
+          url: ${{ env.RELEASE }}/${{ steps.binary.outputs.name }}
+          path: rejected/snappy
+          collector: ${{ env.RELEASE }}/snappy-v0.2.4.provenance.json
+          policy: ${{ env.POLICY }}
+          context: buildPoint:git+ssh://github.com/carabiner-dev/snappy
+          signers: |
+            sigstore(regexp)::https://token\.actions\.githubusercontent\.com::https://github\.com/someone-else/snappy/\.github/workflows/release\.yaml@refs/tags/[^/]+
+
+      - name: Check the file was rejected and not kept
+        shell: bash
+        run: |
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::download-and-verify let through a file that does not pass the policy"
+            exit 1
+          fi
+          if [ -e rejected/snappy ]; then
+            echo "::error::download-and-verify kept a file that did not pass the policy"
+            exit 1
+          fi
+        env:
+          OUTCOME: ${{ steps.rejected.outcome }}
+
   test-ampel-verify:
     runs-on: ubuntu-latest
     permissions:

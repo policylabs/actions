@@ -1,0 +1,207 @@
+# SPDX-FileCopyrightText: Copyright 2026 The Policy Labs Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+---
+# Downloads a file and only lets it through if it passes a policy.
+#
+# The file is fetched to a temporary location, the attestations about it are
+# read from the collectors and evaluated against the policy with AMPEL, and
+# the file is moved to its destination when the policy passes. When it does
+# not, the action fails and the file is removed: nothing unverified is left
+# where a later step could pick it up.
+#
+#   - uses: policylabs/actions/download-and-verify@<sha> # <version>
+#     with:
+#       url: https://github.com/example/tool/releases/download/v1.0.0/tool-linux-amd64
+#       path: bin/tool
+#       executable: 'true'
+#       collector: https://github.com/example/tool/releases/download/v1.0.0/attestations.jsonl
+#       policy: git+https://github.com/example/policies@<commit>#release.json
+#       signers: |
+#         sigstore::https://token.actions.githubusercontent.com::https://github.com/example/tool/.github/workflows/release.yaml@refs/tags/v1.0.0
+#
+# AMPEL itself is the pinned, checksummed build the ampel-bootstrap action
+# installs, so the verifier does not depend on anything this action verifies.
+name: 'Download and verify'
+author: policylabs
+description: 'Downloads a file and verifies it against a policy with AMPEL, failing when it does not pass'
+branding:
+  icon: 'download-cloud'
+  color: 'green'
+inputs:
+  url:
+    description: 'URL of the file to download (https)'
+    required: true
+  path:
+    description: >
+      Where to put the file once it is verified. Defaults to the name of
+      the file in the URL, in the working directory. A leading $HOME or ~
+      stands for the home directory.
+    required: false
+    default: ''
+  executable:
+    description: 'Make the file executable'
+    required: false
+    default: 'false'
+  collector:
+    description: >
+      AMPEL collectors to read the attestations about the file from, one per
+      line (e.g. the URL of a jsonl file, "release:org/repo@tag",
+      "github:org/repo").
+    required: true
+  policy:
+    description: 'AMPEL policy or policy set to verify the file with (a VCS locator or a path)'
+    required: true
+  context:
+    description: 'Context values for the policy, one KEY:VALUE per line'
+    required: false
+    default: ''
+  signers:
+    description: >
+      Identities trusted to sign the attestations, one signer spec per line,
+      as AMPEL's --signer flag takes them.
+    required: false
+    default: ''
+outputs:
+  path:
+    description: 'Path of the verified file'
+    value: ${{ steps.verify.outputs.path }}
+  sha256:
+    description: 'SHA-256 digest of the verified file'
+    value: ${{ steps.verify.outputs.sha256 }}
+runs:
+  using: composite
+  steps:
+    - name: Check inputs
+      id: inputs
+      shell: bash
+      env:
+        INPUTS_URL: ${{ inputs.url }}
+        INPUTS_PATH: ${{ inputs.path }}
+        INPUTS_COLLECTOR: ${{ inputs.collector }}
+        INPUTS_POLICY: ${{ inputs.policy }}
+      run: |
+        set -euo pipefail
+
+        case "$INPUTS_URL" in
+          https://*) ;;
+          *)
+            echo "::error::url must be an https URL; got: ${INPUTS_URL}"
+            exit 1
+            ;;
+        esac
+        case "$INPUTS_URL" in
+          *[[:space:]]*)
+            echo "::error::url must not contain whitespace"
+            exit 1
+            ;;
+        esac
+        if [ -z "${INPUTS_COLLECTOR//[[:space:]]/}" ]; then
+          echo "::error::collector must name at least one source of attestations"
+          exit 1
+        fi
+        if [ -z "$INPUTS_POLICY" ]; then
+          echo "::error::policy is required"
+          exit 1
+        fi
+
+        # The name of the file is the last element of the URL path
+        name="${INPUTS_URL%%[?#]*}"
+        name="${name##*/}"
+        if [ -z "$name" ] || [ "$name" = "." ] || [ "$name" = ".." ]; then
+          echo "::error::cannot tell the name of the file from the url, set path"
+          exit 1
+        fi
+
+        # The value arrives through env, so the shell never expands a $HOME
+        # or ~ prefix: resolve it here.
+        dest="$INPUTS_PATH"
+        case "$dest" in
+          '')                dest="$name" ;;
+          '$HOME'|'$HOME'/*) dest="${HOME}${dest#\$HOME}" ;;
+          '~'|'~'/*)         dest="${HOME}${dest#\~}" ;;
+        esac
+        case "$dest" in
+          */) dest="${dest}${name}" ;;
+        esac
+
+        {
+          echo "name=${name}"
+          echo "dest=${dest}"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Bootstrap trusted ampel
+      id: bootstrap
+      uses: $/install/ampel-bootstrap
+
+    - name: Download and verify ${{ steps.inputs.outputs.name }}
+      id: verify
+      shell: bash
+      env:
+        INPUTS_URL: ${{ inputs.url }}
+        INPUTS_EXECUTABLE: ${{ inputs.executable }}
+        INPUTS_COLLECTOR: ${{ inputs.collector }}
+        INPUTS_POLICY: ${{ inputs.policy }}
+        INPUTS_CONTEXT: ${{ inputs.context }}
+        INPUTS_SIGNERS: ${{ inputs.signers }}
+        NAME: ${{ steps.inputs.outputs.name }}
+        DEST: ${{ steps.inputs.outputs.dest }}
+        AMPEL: ${{ steps.bootstrap.outputs.ampel-path }}
+      run: |
+        set -euo pipefail
+
+        # The file stays in a directory of its own until it is verified. It
+        # keeps its name there, which is what the verification names it by.
+        workdir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/download-and-verify.XXXXXX")"
+        trap 'rm -rf "$workdir"' EXIT
+        file="${workdir}/${NAME}"
+
+        echo "::group::Download ${NAME}"
+        curl -sSfL --retry 3 --retry-all-errors --retry-delay 2 -o "$file" "$INPUTS_URL"
+        if command -v sha256sum >/dev/null 2>&1; then
+          sha256="$(sha256sum "$file" | awk '{print $1}')"
+        else
+          sha256="$(shasum -a 256 "$file" | awk '{print $1}')"
+        fi
+        echo "Downloaded ${INPUTS_URL}"
+        echo "sha256:${sha256}"
+        echo "::endgroup::"
+
+        args=(verify --subject="$file" --policy="$INPUTS_POLICY")
+        while IFS= read -r line; do
+          line="${line#"${line%%[![:space:]]*}"}"
+          line="${line%"${line##*[![:space:]]}"}"
+          [ -z "$line" ] && continue
+          args+=(--collector="$line")
+        done <<< "$INPUTS_COLLECTOR"
+        while IFS= read -r line; do
+          line="${line#"${line%%[![:space:]]*}"}"
+          line="${line%"${line##*[![:space:]]}"}"
+          [ -z "$line" ] && continue
+          args+=(-x "$line")
+        done <<< "$INPUTS_CONTEXT"
+        while IFS= read -r line; do
+          line="${line#"${line%%[![:space:]]*}"}"
+          line="${line%"${line##*[![:space:]]}"}"
+          [ -z "$line" ] && continue
+          args+=(--signer "$line")
+        done <<< "$INPUTS_SIGNERS"
+
+        echo "::group::Verify ${NAME}"
+        if ! "$AMPEL" "${args[@]}"; then
+          echo "::endgroup::"
+          echo "::error::${NAME} did not pass the policy, it was not kept"
+          exit 1
+        fi
+        echo "::endgroup::"
+
+        mkdir -p "$(dirname "$DEST")"
+        mv -f "$file" "$DEST"
+        if [ "$INPUTS_EXECUTABLE" = "true" ]; then
+          chmod 0755 "$DEST"
+        fi
+
+        echo "Verified ${NAME}, saved to ${DEST}"
+        {
+          echo "path=${DEST}"
+          echo "sha256=${sha256}"
+        } >> "$GITHUB_OUTPUT"

@@ -1,8 +1,9 @@
 # PolicyLabs Actions
 
 This repository contains reusable GitHub Actions for the 🔴🟡🟢 AMPEL supply
-chain policy engine: verifying artifacts against security policies and
-installing AMPEL into the runner environment.
+chain policy engine: verifying artifacts against security policies, downloading
+files that have to pass one and installing AMPEL into the runner
+environment.
 
 These actions moved here from `carabiner-dev/actions`.
 
@@ -96,6 +97,51 @@ its attestations against a policy.
     collector: 'github'
     fail: 'false'
 ```
+
+### download-and-verify
+
+The `download-and-verify` action downloads a file and only lets it through if
+it passes a policy. The file is fetched to a temporary location, the
+attestations about it are read from the collectors and evaluated against the
+policy with 🔴🟡🟢 AMPEL, and the file is moved to its destination when the
+policy passes. When it does not, the action fails and the file is removed.
+
+#### Usage
+
+```yaml
+- uses: policylabs/actions/download-and-verify@<sha> # <version>
+  with:
+    url: https://github.com/example/tool/releases/download/v1.0.0/tool-linux-amd64
+    path: bin/tool
+    executable: 'true'
+    collector: https://github.com/example/tool/releases/download/v1.0.0/attestations.jsonl
+    policy: git+https://github.com/example/policies@<commit>#release.json
+    signers: |
+      sigstore::https://token.actions.githubusercontent.com::https://github.com/example/tool/.github/workflows/release.yaml@refs/tags/v1.0.0
+```
+
+The verifier is the pinned, checksummed AMPEL build that the
+`install/ampel-bootstrap` action installs, so it does not depend on anything
+this action verifies.
+
+#### Inputs
+
+| Input | Required | Default | Description |
+| --- | --- | --- | --- |
+| `url` | Yes | - | URL of the file to download (https) |
+| `path` | No | The file name in the URL | Where to put the file once it is verified. A leading `$HOME` or `~` stands for the home directory |
+| `executable` | No | `false` | Make the file executable |
+| `collector` | Yes | - | AMPEL collectors to read the attestations about the file from, one per line |
+| `policy` | Yes | - | AMPEL policy or policy set to verify the file with |
+| `context` | No | `""` | Context values for the policy, one `KEY:VALUE` per line |
+| `signers` | No | `""` | Identities trusted to sign the attestations, one signer spec per line |
+
+#### Outputs
+
+| Output | Description |
+| --- | --- |
+| `path` | Path of the verified file |
+| `sha256` | SHA-256 digest of the verified file |
 
 ### Available Installers
 
