@@ -157,10 +157,14 @@ runs:
 
         echo "::group::Download ${NAME}"
         curl -sSfL --retry 3 --retry-all-errors --retry-delay 2 -o "$file" "$INPUTS_URL"
+        # The file is hashed from standard input: given a path with a
+        # backslash in it, as the temporary directory of a Windows runner
+        # has, sha256sum escapes the name and marks the line with a leading
+        # backslash, which would end up in the digest.
         if command -v sha256sum >/dev/null 2>&1; then
-          sha256="$(sha256sum "$file" | awk '{print $1}')"
+          sha256="$(sha256sum < "$file" | awk '{print $1}')"
         else
-          sha256="$(shasum -a 256 "$file" | awk '{print $1}')"
+          sha256="$(shasum -a 256 < "$file" | awk '{print $1}')"
         fi
         echo "Downloaded ${INPUTS_URL}"
         echo "sha256:${sha256}"
