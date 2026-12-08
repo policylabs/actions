@@ -147,7 +147,7 @@ runs:
           > scorecard.intoto.json
 
     - name: Attest Scorecard results
-      uses: carabiner-dev/actions/bnd/sign@67f6ccbe8808ec348f48de2ff5d73829453ac416 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/bnd/sign@2a31a19cc542711db7834e7938583e6947067798 # installers-on-drop, post v1.3.2
       with:
         json-path: scorecard.intoto.json
         output: attestations/scorecard.bundle.json
@@ -176,7 +176,7 @@ runs:
 
     - name: Attest OSV results
       if: hashFiles('osv-results.json') != ''
-      uses: carabiner-dev/actions/bnd/sign@67f6ccbe8808ec348f48de2ff5d73829453ac416 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/bnd/sign@2a31a19cc542711db7834e7938583e6947067798 # installers-on-drop, post v1.3.2
       with:
         json-path: osv-results.json
         is-predicate: 'true'
