@@ -100,14 +100,14 @@ runs:
     # ------------------------------------------------------------------
     - name: Attest organization settings
       if: github.event.organization.login != ''
-      uses: carabiner-dev/actions/snappy/snap@67f6ccbe8808ec348f48de2ff5d73829453ac416 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/snappy/snap@2a31a19cc542711db7834e7938583e6947067798 # installers-on-drop, post v1.3.2
       with:
         spec: builtin:github/org.yaml
         vars: ORG=${{ github.event.organization.login }}
         output: attestations/org.bundle.json
 
     - name: Attest branch rules
-      uses: carabiner-dev/actions/snappy/snap@67f6ccbe8808ec348f48de2ff5d73829453ac416 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/snappy/snap@2a31a19cc542711db7834e7938583e6947067798 # installers-on-drop, post v1.3.2
       with:
         spec: builtin:github/branch-rules.yaml
         vars: |
@@ -117,7 +117,7 @@ runs:
         output: attestations/branch.bundle.json
 
     - name: Attest repository settings
-      uses: carabiner-dev/actions/snappy/snap@67f6ccbe8808ec348f48de2ff5d73829453ac416 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/snappy/snap@2a31a19cc542711db7834e7938583e6947067798 # installers-on-drop, post v1.3.2
       with:
         spec: builtin:github/repo.yaml
         vars: |
