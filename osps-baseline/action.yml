@@ -249,7 +249,7 @@ runs:
     # Pack everything and evaluate the policy
     # ------------------------------------------------------------------
     - name: Pack attestations
-      uses: carabiner-dev/actions/bnd/pack@67f6ccbe8808ec348f48de2ff5d73829453ac416 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/bnd/pack@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
       with:
         bundles: |
           attestations/
