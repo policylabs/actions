@@ -81,7 +81,7 @@ runs:
     # ------------------------------------------------------------------
     - name: Attest Security Insights
       if: hashFiles('SECURITY-INSIGHTS.yml') != ''
-      uses: carabiner-dev/actions/bnd/commit@67f6ccbe8808ec348f48de2ff5d73829453ac416 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/bnd/commit@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
       with:
         path: SECURITY-INSIGHTS.yml
         type: https://github.com/ossf/security-insights-spec
@@ -89,7 +89,7 @@ runs:
 
     - name: Attest OpenEoX
       if: hashFiles('.openeox.json') != ''
-      uses: carabiner-dev/actions/bnd/commit@67f6ccbe8808ec348f48de2ff5d73829453ac416 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/bnd/commit@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
       with:
         path: .openeox.json
         type: https://docs.oasis-open.org/openeox/core/v1.0
