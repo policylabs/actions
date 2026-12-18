@@ -1,0 +1,245 @@
+# SPDX-FileCopyrightText: Copyright 2026 The Policy Labs Project Contributors
+# SPDX-License-Identifier: Apache-2.0
+---
+# Checks a subject against a compliance framework and attests the report.
+#
+# This is the step after ampel/verify: verify evaluates policies and attests
+# their results, this action reads those results and tells, for every control
+# of a framework, whether it was evaluated on the subject and how it ended.
+#
+# List inputs take one value per line; all but `exclude` also take commas.
+name: 'Check Compliance'
+author: policylabs
+description: 'Checks a subject against a compliance framework, from attested policy results'
+branding:
+  icon: 'check-square'
+  color: 'green'
+inputs:
+  subject:
+    description: 'Subject to check: a hash (algo:value) or the path to a file'
+    required: true
+  framework:
+    description: >
+      Location of the definition of the framework: a URL, or the path of a
+      file or a directory, with a gemara catalog, an OSCAL catalog or an
+      OSCAL profile.
+    required: true
+  framework-uri:
+    description: >
+      Canonical URI of the framework, recorded in the report when the
+      definition is read from a file or a directory: where it is published.
+    required: false
+    default: ""
+  framework-id:
+    description: 'Identifiers the policies name the framework by, when their results do not declare its definition'
+    required: false
+    default: ""
+  profile:
+    description: 'Profile or level of the framework to check, instead of all of it'
+    required: false
+    default: ""
+  attestation:
+    description: 'Results attestations to read, as ampel/verify writes them. Unsigned ones are read unless `signer` is set'
+    required: false
+    default: ""
+  collector:
+    description: 'Attestation collectors to fetch the results of the subject from. Only signed results are read from them'
+    required: false
+    default: ""
+  signer:
+    description: 'Signer identities to accept results from'
+    required: false
+    default: ""
+  key:
+    description: 'Paths of public key files to verify the results with'
+    required: false
+    default: ""
+  exclude:
+    description: >
+      Controls or items to leave out of the check and why, one per line:
+      ID[,ID...][:REASON]
+    required: false
+    default: ""
+  allow-not-evaluated:
+    description: 'Let the check pass with controls that have no results'
+    required: false
+    default: "false"
+  attest:
+    description: 'Write an attestation of the check'
+    required: false
+    default: "true"
+  attest-format:
+    description: >
+      Format of the attestation: "report" is the full report, with every
+      control, its status and the results it was drawn from; "vsa" and "svr"
+      are summaries.
+    required: false
+    default: "report"
+  results-path:
+    description: 'Path to write the attestation of the check to'
+    required: false
+    default: "compliance.intoto.json"
+  sign:
+    description: 'Sign the attestation, keyless with the identity of the workflow. The job needs the id-token: write permission'
+    required: false
+    default: "true"
+  summary:
+    description: 'Write the table of the check to the workflow step summary'
+    required: false
+    default: "true"
+  fail:
+    description: 'Fail the workflow when the subject does not meet the framework'
+    required: false
+    default: "true"
+  ampel-version:
+    description: 'AMPEL version to install and run the check with. Defaults to the version shipped by the ampel installer'
+    required: false
+    default: ''
+  ampel-source-ref:
+    description: 'Build AMPEL from source at this branch, tag or full commit hash instead of installing a release'
+    required: false
+    default: ''
+  ampel-source-repository:
+    description: 'GitHub repository (owner/name) to build AMPEL from when `ampel-source-ref` is set'
+    required: false
+    default: 'policylabs/ampel'
+outputs:
+  attestation:
+    description: 'Path of the attestation of the check, empty when it was not attested'
+    value: ${{ steps.check.outputs.attestation }}
+runs:
+  using: composite
+  steps:
+    # The AMPEL version lives in one place, the default of install/ampel's
+    # version input: it is passed on only when the caller sets it, since an
+    # input passed on empty would replace that default.
+    - if: ${{ inputs.ampel-version == '' }}
+      name: 🔴🟡🟢 AMPEL Setup
+      uses: $/install/ampel
+      with:
+        source-ref: ${{ inputs.ampel-source-ref }}
+        source-repository: ${{ inputs.ampel-source-repository }}
+    - if: ${{ inputs.ampel-version != '' }}
+      name: 🔴🟡🟢 AMPEL Setup (pinned)
+      uses: $/install/ampel
+      with:
+        version: ${{ inputs.ampel-version }}
+        source-ref: ${{ inputs.ampel-source-ref }}
+        source-repository: ${{ inputs.ampel-source-repository }}
+
+    - id: check
+      name: Check compliance
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        for name in ALLOW_NOT_EVALUATED ATTEST SIGN SUMMARY FAIL; do
+          var="INPUTS_${name}"
+          case "${!var}" in
+            true|false) ;;
+            *)
+              input="$(echo "${name}" | tr 'A-Z_' 'a-z-')"
+              echo "::error::${input} must be true or false; got: ${!var}"
+              exit 1
+              ;;
+          esac
+        done
+        case "${INPUTS_ATTEST_FORMAT}" in
+          report|vsa|svr) ;;
+          *)
+            echo "::error::attest-format must be one of: report, vsa, svr; got: ${INPUTS_ATTEST_FORMAT}"
+            exit 1
+            ;;
+        esac
+
+        args=(compliance check
+          --subject="${INPUTS_SUBJECT}"
+          --exit-code="${INPUTS_FAIL}"
+          --allow-not-evaluated="${INPUTS_ALLOW_NOT_EVALUATED}"
+        )
+
+        # Adds a flag for every value of a list input: one per line and,
+        # unless the values may have commas of their own, comma-separated.
+        add_list() {
+          local flag="$1" values="$2" split_commas="$3" line value
+          if [ "${split_commas}" = "true" ]; then
+            values="${values//,/$'\n'}"
+          fi
+          while IFS= read -r line; do
+            # Trim the surrounding whitespace
+            value="${line#"${line%%[![:space:]]*}"}"
+            value="${value%"${value##*[![:space:]]}"}"
+            if [ -n "${value}" ]; then
+              args+=("${flag}=${value}")
+            fi
+          done <<< "${values}"
+        }
+
+        if [ -n "${INPUTS_FRAMEWORK_URI}" ]; then
+          args+=(--framework-uri="${INPUTS_FRAMEWORK_URI}")
+        fi
+        if [ -n "${INPUTS_PROFILE}" ]; then
+          args+=(--profile="${INPUTS_PROFILE}")
+        fi
+        add_list --framework-id "${INPUTS_FRAMEWORK_ID}" true
+        add_list --attestation "${INPUTS_ATTESTATION}" true
+        add_list --collector "${INPUTS_COLLECTOR}" true
+        add_list --signer "${INPUTS_SIGNER}" true
+        add_list --key "${INPUTS_KEY}" true
+        # The reason of an exclusion and its list of IDs have commas
+        add_list --exclude "${INPUTS_EXCLUDE}" false
+
+        if [ "${INPUTS_ATTEST}" = "true" ]; then
+          args+=(--attest-results
+            --attest-format="${INPUTS_ATTEST_FORMAT}"
+            --results-path="${INPUTS_RESULTS_PATH}"
+          )
+          # The default sigstore backend picks up the workflow identity token
+          if [ "${INPUTS_SIGN}" = "true" ]; then
+            args+=(--sign)
+          fi
+        fi
+
+        # The framework is the positional argument: -- keeps a value that
+        # starts with a dash from being read as a flag.
+        args+=(-- "${INPUTS_FRAMEWORK}")
+
+        # A subject that does not meet the framework and a check that could
+        # not run both exit non-zero. Only the first writes its table, so the
+        # table goes out before the exit code does.
+        rc=0
+        table="$(ampel "${args[@]}")" || rc=$?
+        if [ -n "${table}" ]; then
+          echo "${table}"
+          if [ "${INPUTS_SUMMARY}" = "true" ]; then
+            {
+              echo '```'
+              echo "${table}"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+        fi
+
+        if [ "${INPUTS_ATTEST}" = "true" ] && [ -s "${INPUTS_RESULTS_PATH}" ]; then
+          echo "attestation=${INPUTS_RESULTS_PATH}" >> "$GITHUB_OUTPUT"
+        fi
+
+        exit "${rc}"
+      env:
+        INPUTS_SUBJECT: ${{ inputs.subject }}
+        INPUTS_FRAMEWORK: ${{ inputs.framework }}
+        INPUTS_FRAMEWORK_URI: ${{ inputs.framework-uri }}
+        INPUTS_FRAMEWORK_ID: ${{ inputs.framework-id }}
+        INPUTS_PROFILE: ${{ inputs.profile }}
+        INPUTS_ATTESTATION: ${{ inputs.attestation }}
+        INPUTS_COLLECTOR: ${{ inputs.collector }}
+        INPUTS_SIGNER: ${{ inputs.signer }}
+        INPUTS_KEY: ${{ inputs.key }}
+        INPUTS_EXCLUDE: ${{ inputs.exclude }}
+        INPUTS_ALLOW_NOT_EVALUATED: ${{ inputs.allow-not-evaluated }}
+        INPUTS_ATTEST: ${{ inputs.attest }}
+        INPUTS_ATTEST_FORMAT: ${{ inputs.attest-format }}
+        INPUTS_RESULTS_PATH: ${{ inputs.results-path }}
+        INPUTS_SIGN: ${{ inputs.sign }}
+        INPUTS_SUMMARY: ${{ inputs.summary }}
+        INPUTS_FAIL: ${{ inputs.fail }}

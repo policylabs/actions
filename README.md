@@ -2,8 +2,9 @@
 
 This repository contains reusable GitHub Actions for the 🔴🟡🟢 AMPEL supply
 chain policy engine: verifying artifacts against security policies, downloading
-files that have to pass one, evaluating a repository against the OSPS Baseline
-and installing AMPEL into the runner environment.
+files that have to pass one, checking subjects against compliance frameworks,
+evaluating a repository against the OSPS Baseline and installing AMPEL into
+the runner environment.
 
 These actions moved here from `carabiner-dev/actions`.
 
@@ -97,6 +98,82 @@ its attestations against a policy.
     collector: 'github'
     fail: 'false'
 ```
+
+### ampel/compliance
+
+The `ampel/compliance` action checks a subject against a compliance framework
+and attests the report. It is the step after `ampel/verify`: verify evaluates
+policies and attests their results, and this action reads those results and
+tells, for every control of the framework, whether it was evaluated on the
+subject and how it ended.
+
+#### Usage
+
+```yaml
+- uses: policylabs/actions/ampel/compliance@<sha> # <version>
+  with:
+    subject: sha1:${{ github.sha }}
+    framework: https://example.com/framework.yaml
+    attestation: ampel.intoto.json   # the results ampel/verify attested
+```
+
+The report is written to `compliance.intoto.json`, signed keyless with the
+identity of the workflow, which needs the `id-token: write` permission. The
+table of the check goes to the log and the step summary, and the step fails
+when the subject does not meet the framework.
+
+A framework published as a directory of files, as the
+[OSPS Baseline](https://github.com/ossf/security-baseline) is, has to be on
+the runner: check it out, point `framework` at the directory with its catalog
+files and give the address it is published at in `framework-uri`, so that the
+report says where to find it:
+
+```yaml
+- uses: policylabs/actions/ampel/compliance@<sha> # <version>
+  with:
+    subject: sha1:${{ github.sha }}
+    framework: framework/
+    framework-uri: https://raw.githubusercontent.com/ossf/security-baseline/v2026.08.28/baseline/
+    framework-id: OSPS
+    profile: maturity-1
+    attestation: ampel.intoto.json
+```
+
+#### Inputs
+
+List inputs take one value per line; all but `exclude` also take commas.
+
+| Input | Required | Default | Description |
+| --- | --- | --- | --- |
+| `subject` | Yes | - | Subject to check: a hash (algo:value) or the path to a file |
+| `framework` | Yes | - | Location of the definition of the framework: a URL, or the path of a file or a directory, with a gemara catalog, an OSCAL catalog or an OSCAL profile |
+| `framework-uri` | No | `""` | Canonical URI of the framework, recorded in the report when the definition is read from a file or a directory |
+| `framework-id` | No | `""` | Identifiers the policies name the framework by, when their results do not declare its definition |
+| `profile` | No | `""` | Profile or level of the framework to check, instead of all of it |
+| `attestation` | No | `""` | Results attestations to read. Unsigned ones are read unless `signer` is set |
+| `collector` | No | `""` | Attestation collectors to fetch the results of the subject from. Only signed results are read from them |
+| `signer` | No | `""` | Signer identities to accept results from |
+| `key` | No | `""` | Paths of public key files to verify the results with |
+| `exclude` | No | `""` | Controls or items to leave out of the check and why, one per line: `ID[,ID...][:REASON]` |
+| `allow-not-evaluated` | No | `false` | Let the check pass with controls that have no results |
+| `attest` | No | `true` | Write an attestation of the check |
+| `attest-format` | No | `report` | Format of the attestation: `report` is the full report, `vsa` and `svr` are summaries |
+| `results-path` | No | `compliance.intoto.json` | Path to write the attestation of the check to |
+| `sign` | No | `true` | Sign the attestation, keyless with the identity of the workflow |
+| `summary` | No | `true` | Write the table of the check to the workflow step summary |
+| `fail` | No | `true` | Fail the workflow when the subject does not meet the framework |
+| `ampel-version` | No | The installer's default | AMPEL version to install and run the check with |
+| `ampel-source-ref` | No | `""` | Build AMPEL from source at this branch, tag or full commit hash instead of installing a release |
+| `ampel-source-repository` | No | `policylabs/ampel` | GitHub repository to build AMPEL from when `ampel-source-ref` is set |
+
+Compliance reports are not in an AMPEL release yet: until they are, set
+`ampel-source-ref`.
+
+#### Outputs
+
+| Output | Description |
+| --- | --- |
+| `attestation` | Path of the attestation of the check, empty when it was not attested |
 
 ### download-and-verify
 

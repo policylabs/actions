@@ -270,3 +270,99 @@ jobs:
           collector: https://github.com/carabiner-dev/bnd/releases/download/v0.4.1/attestations.jsonl
           policy: "git+https://github.com/carabiner-dev/policies#slsa/has-attestation.json"
           attest: "false"
+
+  # The check runs on the results of a made up project, the sample of the
+  # dashboard, against the OSPS Baseline as it is published. Compliance
+  # reports are not in an AMPEL release yet, so AMPEL is built from source.
+  test-ampel-compliance:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      AMPEL_COMMIT: 478619cf5f3875aceaaa8fd956725f9fff01071a
+      RESULTS: https://raw.githubusercontent.com/policylabs/dashboard/473eb6a29e9efb0cfbd9d39df161ede1356a58e0/site/sample/results.intoto.json
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the OSPS Baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ossf/security-baseline
+          ref: a26a7963f6fd098c1e82829322ec9e1196a4f294 # v2026.08.28
+          path: security-baseline
+          persist-credentials: false
+
+      - name: Gather the framework and the results
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The catalog files only: the directory has others next to them
+          mkdir framework
+          cp security-baseline/baseline/metadata.yaml security-baseline/baseline/OSPS-*.yaml framework/
+          curl -sSfL --retry 3 --retry-delay 2 -o results.intoto.json "$RESULTS"
+
+      - name: Check compliance
+        id: compliance
+        uses: ./ampel/compliance
+        with:
+          subject: sha1:9f3c2ab41d7e5a60b8c1f2e3d4a5b6c7d8e9f0a1
+          framework: framework
+          framework-uri: https://raw.githubusercontent.com/ossf/security-baseline/v2026.08.28/baseline/
+          framework-id: OSPS
+          profile: maturity-1
+          attestation: results.intoto.json
+          sign: 'false'
+          fail: 'false'
+          ampel-source-ref: ${{ env.AMPEL_COMMIT }}
+
+      - name: Check the report
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$ATTESTATION" != "compliance.intoto.json" ]; then
+            echo "::error::unexpected attestation output: ${ATTESTATION}"
+            exit 1
+          fi
+          type="$(jq -r '.predicateType' "$ATTESTATION")"
+          if [ "$type" != "https://policylabs.dev/compliance/report/v0" ]; then
+            echo "::error::the attestation is not a compliance report: ${type}"
+            exit 1
+          fi
+          # The sample has two controls that fail
+          status="$(jq -r '.predicate.status' "$ATTESTATION")"
+          if [ "$status" != "FAIL" ]; then
+            echo "::error::the report says ${status}, the sample does not meet the framework"
+            exit 1
+          fi
+          if ! grep -q 'Compliance Check' "$GITHUB_STEP_SUMMARY"; then
+            echo "::error::the table of the check is not in the step summary"
+            exit 1
+          fi
+        env:
+          ATTESTATION: ${{ steps.compliance.outputs.attestation }}
+
+      # By default a subject that does not meet the framework fails the job
+      - name: A framework that is not met fails
+        id: not-met
+        continue-on-error: true
+        uses: ./ampel/compliance
+        with:
+          subject: sha1:9f3c2ab41d7e5a60b8c1f2e3d4a5b6c7d8e9f0a1
+          framework: framework
+          framework-id: OSPS
+          profile: maturity-1
+          attestation: results.intoto.json
+          attest: 'false'
+          ampel-source-ref: ${{ env.AMPEL_COMMIT }}
+
+      - name: Check the job would have failed
+        shell: bash
+        run: |
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::ampel/compliance passed a subject that does not meet the framework"
+            exit 1
+          fi
+        env:
+          OUTCOME: ${{ steps.not-met.outcome }}
