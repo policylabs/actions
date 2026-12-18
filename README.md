@@ -285,12 +285,24 @@ this action verifies.
 
 ### osps-baseline
 
-The `osps-baseline` action evaluates the repository that calls it against an
-[OSPS Baseline](https://baseline.openssf.org) policy. It gathers signed
-evidence about the repository (SBOM, committed policy files, GitHub settings,
-Scorecard, tests, vulnerabilities and VEX), packs it into one
-`attestations.jsonl`, uploaded as a workflow artifact, and evaluates it with
-🔴🟡🟢 AMPEL.
+The `osps-baseline` action tells how the repository that calls it stands
+against the [OSPS Baseline](https://baseline.openssf.org). It works in three
+steps:
+
+1. It gathers signed evidence about the repository (SBOM, committed policy
+   files, GitHub settings, Scorecard, tests, vulnerabilities and VEX) and
+   packs it into one `attestations.jsonl`.
+2. It evaluates the evidence with 🔴🟡🟢 AMPEL against an OSPS Baseline
+   policy. The results are attested with the evidence they were drawn from.
+3. It checks those results against the Baseline as it is published, which
+   gives the compliance report: for every control of a level of the Baseline,
+   whether it was evaluated and how it ended.
+
+The results and the report are signed and pushed to the attestation store of
+the repository, where the dashboard at
+[reports.policylabs.dev](https://reports.policylabs.dev) finds the report of a
+commit: the action links to it in the job summary. The evidence, the results
+and the report are also uploaded as workflow artifacts.
 
 #### Usage
 
@@ -302,29 +314,35 @@ jobs:
   compliance:
     runs-on: ubuntu-latest
     permissions:
-      id-token: write # To sign the attestations keyless
+      id-token: write     # To sign the attestations keyless
+      attestations: write # To push the results and the report to the attestation store
       contents: read
-      actions: read   # Download the SLSA source provenance from another workflow run
+      actions: read       # Download the SLSA source provenance from another workflow run
     steps:
       - uses: policylabs/actions/osps-baseline@<sha> # <version>
 ```
 
-The evidence is signed keyless with the identity of the calling workflow.
+The attestations are signed keyless with the identity of the calling workflow.
 
 When a policy has to trust one signer for the evidence of every repository,
 call the reusable workflow instead. It runs the action in a job of its own,
-which the caller cannot add steps to, and the evidence is signed with the
-identity of that workflow. It takes the same inputs:
+which the caller cannot add steps to, and the attestations are signed with
+the identity of that workflow. It takes the same inputs:
 
 ```yaml
 jobs:
   compliance:
     permissions:
       id-token: write
+      attestations: write
       contents: read
       actions: read
     uses: policylabs/actions/.github/workflows/osps-baseline.yaml@<sha> # <version>
 ```
+
+The job passes unless `fail-on-policy` is set. The evaluation of the policy
+never fails it, so that there is always a report; what decides is whether the
+repository meets the level of the Baseline that was checked.
 
 #### Inputs
 
@@ -333,7 +351,17 @@ jobs:
 | `policy` | No | The OSPS Baseline policy set | AMPEL policy or policy set to evaluate the evidence against |
 | `branch` | No | The default branch | Branch to evaluate |
 | `slsa-source-workflow` | No | `SLSA Source` | Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it |
-| `fail-on-policy` | No | `false` | Fail the job when the policy evaluation does not pass |
+| `baseline-version` | No | `v2026.08.28` | Version of the OSPS Baseline to check compliance with, a tag of `ossf/security-baseline` |
+| `level` | No | `maturity-1` | Level of the Baseline to check: `maturity-1`, `maturity-2` or `maturity-3` |
+| `push` | No | `true` | Push the results and the compliance report to the attestation store of the repository. Without it the job does not need `attestations: write` |
+| `fail-on-policy` | No | `false` | Fail the job when the repository does not meet the level of the Baseline checked |
+| `ampel-source-ref` | No | A commit of AMPEL's `main` | Commit of AMPEL to build and run. What the action needs is not in an AMPEL release yet; set to an empty string to install the release instead |
+
+#### Outputs
+
+| Output | Description |
+| --- | --- |
+| `report-url` | Address of the compliance report in the dashboard, when it was pushed |
 
 ### Available Installers
 

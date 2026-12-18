@@ -14,6 +14,7 @@
 #     compliance:
 #       permissions:
 #         id-token: write
+#         attestations: write
 #         contents: read
 #         actions: read
 #       uses: policylabs/actions/.github/workflows/osps-baseline.yaml@<sha> # <version>
@@ -40,11 +41,36 @@ on:
         type: string
         required: false
         default: SLSA Source
+      baseline-version:
+        description: Version of the OSPS Baseline to check compliance with, a tag of ossf/security-baseline
+        type: string
+        required: false
+        default: v2026.08.28
+      level:
+        description: Level of the Baseline to check, one of its applicability groups (maturity-1, maturity-2, maturity-3)
+        type: string
+        required: false
+        default: maturity-1
+      push:
+        description: Push the results and the compliance report to the attestation store of the repository
+        type: boolean
+        required: false
+        default: true
       fail-on-policy:
-        description: Fail the job when the policy evaluation does not pass
+        description: Fail the job when the repository does not meet the level of the Baseline checked
         type: boolean
         required: false
         default: false
+      ampel-source-ref:
+        description: Commit of AMPEL to build and run, until a release has what the action needs. Set to an empty string to install the release instead.
+        type: string
+        required: false
+        # TODO: Drop the default once an AMPEL release has them
+        default: f8bc4b5e74f06ff4f66743146aa5ff1ef310c5a4
+    outputs:
+      report-url:
+        description: Address of the compliance report in the dashboard, when it was pushed
+        value: ${{ jobs.osps-baseline.outputs.report-url }}
 
 permissions: {}
 
@@ -53,14 +79,22 @@ jobs:
     name: Attest and evaluate
     runs-on: ubuntu-latest
     permissions:
-      id-token: write # To sign the attestations keyless
+      id-token: write     # To sign the attestations keyless
+      attestations: write # To push the results and the report to the attestation store
       contents: read
-      actions: read   # Download the SLSA source provenance from another workflow run
+      actions: read       # Download the SLSA source provenance from another workflow run
+    outputs:
+      report-url: ${{ steps.osps-baseline.outputs.report-url }}
     steps:
       - name: Evaluate the OSPS Baseline
+        id: osps-baseline
         uses: $/osps-baseline
         with:
           policy: ${{ inputs.policy }}
           branch: ${{ inputs.branch }}
           slsa-source-workflow: ${{ inputs.slsa-source-workflow }}
+          baseline-version: ${{ inputs.baseline-version }}
+          level: ${{ inputs.level }}
+          push: ${{ inputs.push }}
           fail-on-policy: ${{ inputs.fail-on-policy }}
+          ampel-source-ref: ${{ inputs.ampel-source-ref }}

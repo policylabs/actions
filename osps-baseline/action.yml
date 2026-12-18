@@ -5,17 +5,25 @@
 #
 # Gathers signed evidence about the repository (SBOM, committed policy
 # files, GitHub settings, Scorecard, tests, vulnerabilities and VEX), packs
-# it into one attestations.jsonl and evaluates it with AMPEL. Use it as the
-# only step of a job in a workflow triggered on push; it checks out the
-# repository itself:
+# it into one attestations.jsonl and evaluates it with AMPEL against a
+# policy. The results, with the evidence they were drawn from, are then
+# checked against the OSPS Baseline as it is published, which gives the
+# compliance report: for every control of a level of the Baseline, whether
+# it was evaluated and how it ended.
+#
+# The results and the report are signed and pushed to the attestation store
+# of the repository, where the dashboard at reports.policylabs.dev finds the
+# report of a commit. Use it as the only step of a job in a workflow
+# triggered on push; it checks out the repository itself:
 #
 #   jobs:
 #     compliance:
 #       runs-on: ubuntu-latest
 #       permissions:
-#         id-token: write # To sign the attestations keyless
+#         id-token: write     # To sign the attestations keyless
+#         attestations: write # To push the results and the report to the attestation store
 #         contents: read
-#         actions: read   # Download the SLSA source provenance from another workflow run
+#         actions: read       # Download the SLSA source provenance from another workflow run
 #       steps:
 #         - uses: policylabs/actions/osps-baseline@<sha> # <version>
 #
@@ -25,7 +33,7 @@
 # job of its own and signs as that workflow.
 name: 'OSPS Baseline'
 author: policylabs
-description: 'Gathers signed evidence about a repository and evaluates it against an OSPS Baseline policy'
+description: 'Gathers signed evidence about a repository, evaluates it against an OSPS Baseline policy and reports its compliance with the Baseline'
 branding:
   icon: 'check-circle'
   color: 'green'
@@ -43,10 +51,37 @@ inputs:
     description: Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it.
     required: false
     default: SLSA Source
+  baseline-version:
+    description: Version of the OSPS Baseline to check compliance with, a tag of ossf/security-baseline
+    required: false
+    default: v2026.08.28
+  level:
+    description: Level of the Baseline to check, one of its applicability groups (maturity-1, maturity-2, maturity-3)
+    required: false
+    default: maturity-1
+  push:
+    description: >
+      Push the results and the compliance report to the attestation store of
+      the repository. The job needs the attestations: write permission.
+    required: false
+    default: 'true'
   fail-on-policy:
-    description: Fail the job when the policy evaluation does not pass
+    description: Fail the job when the repository does not meet the level of the Baseline checked
     required: false
     default: 'false'
+  ampel-source-ref:
+    description: >
+      Commit of AMPEL to build and run. The compliance report, the evidence
+      in the results and the push are not in an AMPEL release yet: until they
+      are, AMPEL is built from source. Set to an empty string to install the
+      release instead.
+    required: false
+    # TODO: Drop the default once an AMPEL release has them
+    default: f8bc4b5e74f06ff4f66743146aa5ff1ef310c5a4
+outputs:
+  report-url:
+    description: Address of the compliance report in the dashboard, when it was pushed
+    value: ${{ steps.compliance.outputs.report-url }}
 
 runs:
   using: composite
@@ -257,7 +292,9 @@ runs:
         output: attestations.jsonl
         upload-artifact: 'true'
 
-    - name: Evaluate compliance
+    # The verdict of the job is that of the compliance check, so the
+    # evaluation never fails it: failing here would leave no report.
+    - name: Evaluate the policy
       uses: $/ampel/verify
       with:
         subject: sha1:${{ github.sha }}
@@ -265,5 +302,65 @@ runs:
         policy: ${{ inputs.policy }}
         attest: 'true'
         results-path: ampel.intoto.json
+        embed-evidence: 'true'
         push-attestation: 'true'
+        push: ${{ inputs.push == 'true' && format('github:{0}', github.repository) || '' }}
+        fail: 'false'
+        ampel-source-ref: ${{ inputs.ampel-source-ref }}
+
+    # ------------------------------------------------------------------
+    # Compliance with the OSPS Baseline, as it is published
+    # ------------------------------------------------------------------
+    - name: Fetch the OSPS Baseline
+      id: baseline
+      env:
+        VERSION: ${{ inputs.baseline-version }}
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        # The version ends up in a git command line and in a URL
+        if ! [[ "${VERSION}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+          echo "::error::baseline-version must be a tag of ossf/security-baseline; got: ${VERSION}"
+          exit 1
+        fi
+
+        # Out of the workspace, which is the repository under evaluation
+        dir="$(mktemp -d)"
+        if ! git -c advice.detachedHead=false clone -q --depth 1 --branch "${VERSION}" \
+          https://github.com/ossf/security-baseline "${dir}"; then
+          echo "::error::Could not fetch version ${VERSION} of the OSPS Baseline"
+          exit 1
+        fi
+        if [ ! -f "${dir}/baseline/metadata.yaml" ]; then
+          echo "::error::Version ${VERSION} of the OSPS Baseline has no catalog in its baseline directory"
+          exit 1
+        fi
+
+        {
+          echo "framework=${dir}/baseline"
+          echo "uri=https://raw.githubusercontent.com/ossf/security-baseline/${VERSION}/baseline/"
+        } >> "${GITHUB_OUTPUT}"
+
+    - name: Check compliance
+      id: compliance
+      uses: $/ampel/compliance
+      with:
+        subject: sha1:${{ github.sha }}
+        framework: ${{ steps.baseline.outputs.framework }}
+        framework-uri: ${{ steps.baseline.outputs.uri }}
+        framework-id: OSPS
+        profile: ${{ inputs.level }}
+        attestation: ampel.intoto.json
+        results-path: compliance.intoto.json
+        push: ${{ inputs.push == 'true' && format('github:{0}', github.repository) || '' }}
         fail: ${{ inputs.fail-on-policy }}
+        ampel-source-ref: ${{ inputs.ampel-source-ref }}
+
+    # Also when the check failed the job: that report is the one to read
+    - name: Upload the compliance report
+      if: ${{ !cancelled() && hashFiles('compliance.intoto.json') != '' }}
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: compliance.intoto.json
+        path: compliance.intoto.json
