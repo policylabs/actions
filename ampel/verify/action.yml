@@ -100,6 +100,18 @@ inputs:
     description: 'AMPEL version to install and run the verification with. Defaults to the version shipped by the ampel installer. Signing the results attestation (attest: true) requires v1.3.3 or later.'
     required: false
     default: ''
+  ampel-source-ref:
+    description: >
+      Build AMPEL from source at this branch, tag or full commit hash instead
+      of installing a release, to run code that is not released yet. It is
+      only done when asked for here: no other input makes the action build
+      AMPEL.
+    required: false
+    default: ''
+  ampel-source-repository:
+    description: 'GitHub repository (owner/name) to build AMPEL from when `ampel-source-ref` is set'
+    required: false
+    default: 'policylabs/ampel'
 runs:
   using: composite
   steps:
@@ -110,11 +122,16 @@ runs:
     - if: ${{ inputs.ampel-version == '' }}
       name: 🔴🟡🟢 AMPEL Setup
       uses: $/install/ampel
+      with:
+        source-ref: ${{ inputs.ampel-source-ref }}
+        source-repository: ${{ inputs.ampel-source-repository }}
     - if: ${{ inputs.ampel-version != '' }}
       name: 🔴🟡🟢 AMPEL Setup (pinned)
       uses: $/install/ampel
       with:
         version: ${{ inputs.ampel-version }}
+        source-ref: ${{ inputs.ampel-source-ref }}
+        source-repository: ${{ inputs.ampel-source-repository }}
 
     - id: attest-check
       shell: bash
@@ -188,7 +205,7 @@ runs:
         case "${INPUTS_EMBED_EVIDENCE}" in
           true)
             if ! ampel verify --help-all 2>&1 | grep -q -- '--embed-evidence'; then
-              echo "::error::The ampel installed cannot embed the evidence in the results (it has no --embed-evidence flag): set ampel-version to a release that can"
+              echo "::error::The ampel installed cannot embed the evidence in the results (it has no --embed-evidence flag): set ampel-version to a release that can, or ampel-source-ref"
               exit 1
             fi
             evidence_flags+=(--embed-evidence)
@@ -203,7 +220,7 @@ runs:
         # Pushing is asked of the AMPEL that is installed: one that cannot
         # push yet fails the step, it is not replaced with another.
         if [ "${#push_flags[@]}" -gt 0 ] && ! ampel verify --help 2>&1 | grep -q -- '--push'; then
-          echo "::error::The ampel installed cannot push attestations (it has no --push flag): set ampel-version to a release that can"
+          echo "::error::The ampel installed cannot push attestations (it has no --push flag): set ampel-version to a release that can, or ampel-source-ref"
           exit 1
         fi
 
