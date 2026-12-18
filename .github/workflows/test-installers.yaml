@@ -298,11 +298,14 @@ jobs:
             "https://github.com/carabiner-dev/bnd/releases/download/v0.4.1/bnd-v0.4.1-linux-amd64"
           echo "digest=sha256:$(sha256sum /tmp/bnd | awk '{print $1}')" >> "$GITHUB_OUTPUT"
 
-      # No file is asked for: what is pushed is attested all the same
+      # No file is asked for: what is pushed is attested all the same. The
+      # subject is given by its digest and not as the file: of a file AMPEL
+      # records two digests, and the attestation store of GitHub takes
+      # statements about a subject with one.
       - name: Verify bnd and push the results
         uses: ./ampel/verify
         with:
-          subject: /tmp/bnd
+          subject: ${{ steps.subject.outputs.digest }}
           collector: https://github.com/carabiner-dev/bnd/releases/download/v0.4.1/attestations.jsonl
           policy: "git+https://github.com/carabiner-dev/policies#slsa/has-attestation.json"
           attest: "false"

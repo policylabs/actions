@@ -103,6 +103,11 @@ release and an OCI registry among them. The step fails when the AMPEL
 installed cannot push yet: pushing needs a release with `--push`, or an AMPEL
 built from source with `ampel-source-ref`.
 
+The attestation store of GitHub only takes statements whose subject has one
+digest. AMPEL records two for a file, its sha256 and its sha512, so to push
+there give the subject as a digest (`sha256:...`, or `sha1:` and a commit)
+and not as a path.
+
 ```yaml
 permissions:
   contents: read
@@ -112,7 +117,7 @@ steps:
   - uses: policylabs/actions/ampel/verify@<sha> # <version>
     with:
       policy: '.ampel/policy.yaml'
-      subject: 'path/to/artifact'
+      subject: sha1:${{ github.sha }}
       collector: 'github'
       push: github:${{ github.repository }}
 ```
