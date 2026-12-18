@@ -427,7 +427,10 @@ jobs:
           count=0
           for attempt in 1 2 3 4 5; do
             # Until it does, the store answers with an error and no count
-            count="$(gh api "repos/${GITHUB_REPOSITORY}/attestations/${SUBJECT}?predicate_type=https://policylabs.dev/compliance/report/v0" \
+            # The predicate type goes as a field: gh reads an endpoint with
+            # :// in it as an address of its own.
+            count="$(gh api --method GET "repos/${GITHUB_REPOSITORY}/attestations/${SUBJECT}" \
+              -f predicate_type=https://policylabs.dev/compliance/report/v0 \
               --jq '.attestations | length' 2>/dev/null)" || count=0
             case "$count" in
               ''|*[!0-9]*) count=0 ;;
