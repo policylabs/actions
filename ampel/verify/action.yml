@@ -35,6 +35,14 @@ inputs:
     description: 'Pushes the attestation to the GitHub attestations store'
     required: false
     default: "false"
+  embed-evidence:
+    description: >
+      Record in the results the attestations that were evaluated, so that
+      the results attestation carries its evidence: a reader has what the
+      verdict was drawn from, and the verification can be run again from it.
+      The action fails when the AMPEL installed cannot do it yet.
+    required: false
+    default: "false"
   push:
     description: >
       Repositories to push the results attestation to, named as AMPEL's
@@ -174,6 +182,24 @@ runs:
           fi
         done <<< "${INPUTS_PUSH//,/$'\n'}"
 
+        # As with pushing below, the evidence is asked of the AMPEL that is
+        # installed: one that cannot embed it yet fails the step.
+        evidence_flags=()
+        case "${INPUTS_EMBED_EVIDENCE}" in
+          true)
+            if ! ampel verify --help-all 2>&1 | grep -q -- '--embed-evidence'; then
+              echo "::error::The ampel installed cannot embed the evidence in the results (it has no --embed-evidence flag): set ampel-version to a release that can"
+              exit 1
+            fi
+            evidence_flags+=(--embed-evidence)
+            ;;
+          false) ;;
+          *)
+            echo "::error::embed-evidence must be true or false; got: ${INPUTS_EMBED_EVIDENCE}"
+            exit 1
+            ;;
+        esac
+
         # Pushing is asked of the AMPEL that is installed: one that cannot
         # push yet fails the step, it is not replaced with another.
         if [ "${#push_flags[@]}" -gt 0 ] && ! ampel verify --help 2>&1 | grep -q -- '--push'; then
@@ -214,6 +240,7 @@ runs:
           "${ctx_flags[@]}"
           "${sign_flags[@]}"
           "${push_flags[@]}"
+          "${evidence_flags[@]}"
         )
 
         rc=0
@@ -251,6 +278,7 @@ runs:
         STEPS_ATTEST_CHECK_OUTPUTS_ATTEST: ${{ steps.attest-check.outputs.attest }}
         STEPS_ATTEST_CHECK_OUTPUTS_SIGN: ${{ steps.attest-check.outputs.sign }}
         INPUTS_PUSH: ${{ inputs.push }}
+        INPUTS_EMBED_EVIDENCE: ${{ inputs.embed-evidence }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
         INPUTS_ATTEST_FORMAT: ${{ inputs.attest-format }}
         INPUTS_RESULTS_PATH: ${{ inputs.results-path }}

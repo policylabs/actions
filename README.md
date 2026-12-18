@@ -45,6 +45,7 @@ its attestations against a policy.
 | `attest-format` | No | `ampel` | Format of the results attestation |
 | `results-path` | No | `ampel.intoto.json` | Path to store the results attestation |
 | `push-attestation` | No | `false` | Pushes the attestation to the GitHub attestations store |
+| `embed-evidence` | No | `false` | Record in the results the attestations that were evaluated, so that the results attestation carries its evidence |
 | `push` | No | `""` | Repositories to push the results attestation to, as AMPEL's `--push` takes them: `github:owner/repo` is the GitHub attestation store of a repository |
 | `github-token` | No | The workflow's token | Token for the repositories on GitHub that attestations are read from and pushed to |
 | `attestation` | No | `""` | Comma separated list of additional attestations to ingest |
