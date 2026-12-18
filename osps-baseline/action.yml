@@ -106,7 +106,7 @@ runs:
     # the commit: the policies are evaluated on the commit, and an SBOM
     # about one of its packages would not be found for it.
     - name: Generate the SBOM
-      uses: carabiner-dev/actions/sbom/source@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/sbom/source@8c744f94eebc64f7d9aeb31ff0d627edc6d9562e # unpack v0.5.2, post v1.3.2
       with:
         unified: 'true'
         format: spdx
