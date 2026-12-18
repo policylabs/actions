@@ -122,6 +122,32 @@ identity of the workflow, which needs the `id-token: write` permission. The
 table of the check goes to the log and the step summary, and the step fails
 when the subject does not meet the framework.
 
+With `push`, the report is also pushed to attestation repositories, named
+as AMPEL's collectors are. `github:owner/repo` is the GitHub attestation store
+of a repository, where the dashboard at
+[reports.policylabs.dev](https://reports.policylabs.dev) finds the report of a
+commit. It takes signed attestations and the job needs the
+`attestations: write` permission; the action gives the address of the report
+in the step summary and the `report-url` output:
+
+```yaml
+permissions:
+  contents: read
+  id-token: write     # To sign the report
+  attestations: write # To push it
+steps:
+  - uses: policylabs/actions/ampel/compliance@<sha> # <version>
+    with:
+      subject: sha1:${{ github.sha }}
+      framework: https://example.com/framework.yaml
+      attestation: ampel.intoto.json
+      push: github:${{ github.repository }}
+```
+
+AMPEL does the pushing, to any repository that can store attestations: the
+notes of a commit, a release and an OCI registry among them. The report is
+pushed whether the subject meets the framework or not.
+
 A framework published as a directory of files, as the
 [OSPS Baseline](https://github.com/ossf/security-baseline) is, has to be on
 the runner: check it out, point `framework` at the directory with its catalog
@@ -160,6 +186,8 @@ List inputs take one value per line; all but `exclude` also take commas.
 | `attest-format` | No | `report` | Format of the attestation: `report` is the full report, `vsa` and `svr` are summaries |
 | `results-path` | No | `compliance.intoto.json` | Path to write the attestation of the check to |
 | `sign` | No | `true` | Sign the attestation, keyless with the identity of the workflow |
+| `push` | No | `""` | Repositories to push the attestation to, as AMPEL's `--push` takes them: `github:owner/repo` is the GitHub attestation store of a repository |
+| `github-token` | No | The workflow's token | Token for the repositories on GitHub the attestation is pushed to |
 | `summary` | No | `true` | Write the table of the check to the workflow step summary |
 | `fail` | No | `true` | Fail the workflow when the subject does not meet the framework |
 | `ampel-version` | No | The installer's default | AMPEL version to install and run the check with |
@@ -174,6 +202,7 @@ Compliance reports are not in an AMPEL release yet: until they are, set
 | Output | Description |
 | --- | --- |
 | `attestation` | Path of the attestation of the check, empty when it was not attested |
+| `report-url` | Address of the report in the dashboard, when the report was pushed to the attestation store of a repository and its subject is a sha1, sha256 or sha512 digest |
 
 ### download-and-verify
 

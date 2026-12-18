@@ -279,7 +279,7 @@ jobs:
     permissions:
       contents: read
     env:
-      AMPEL_COMMIT: 478619cf5f3875aceaaa8fd956725f9fff01071a
+      AMPEL_COMMIT: 86082d65c67f7bb2fd32c0b47eb61e1e83a46c56
       RESULTS: https://raw.githubusercontent.com/policylabs/dashboard/473eb6a29e9efb0cfbd9d39df161ede1356a58e0/site/sample/results.intoto.json
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -362,3 +362,86 @@ jobs:
           fi
         env:
           OUTCOME: ${{ steps.not-met.outcome }}
+
+  # Signing and pushing need the identity and the token of a workflow, so
+  # they are tried for real: the report is about the commit under test, in
+  # this repository, and since none of the sample results are about it the
+  # report says that nothing was evaluated. Pull requests from forks get
+  # neither the identity nor the permission, so the job is skipped for them.
+  test-ampel-compliance-push:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write     # To sign the report keyless
+      attestations: write # To push it to the attestation store
+    env:
+      AMPEL_COMMIT: 86082d65c67f7bb2fd32c0b47eb61e1e83a46c56
+      RESULTS: https://raw.githubusercontent.com/policylabs/dashboard/473eb6a29e9efb0cfbd9d39df161ede1356a58e0/site/sample/results.intoto.json
+      SUBJECT: sha1:${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the OSPS Baseline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ossf/security-baseline
+          ref: a26a7963f6fd098c1e82829322ec9e1196a4f294 # v2026.08.28
+          path: security-baseline
+          persist-credentials: false
+
+      - name: Gather the framework and the results
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir framework
+          cp security-baseline/baseline/metadata.yaml security-baseline/baseline/OSPS-*.yaml framework/
+          curl -sSfL --retry 3 --retry-delay 2 -o results.intoto.json "$RESULTS"
+
+      - name: Check compliance, sign the report and push it
+        id: compliance
+        uses: ./ampel/compliance
+        with:
+          subject: ${{ env.SUBJECT }}
+          framework: framework
+          framework-uri: https://raw.githubusercontent.com/ossf/security-baseline/v2026.08.28/baseline/
+          framework-id: OSPS
+          profile: maturity-1
+          attestation: results.intoto.json
+          push: github:${{ github.repository }}
+          fail: 'false'
+          ampel-source-ref: ${{ env.AMPEL_COMMIT }}
+
+      - name: Check the report is in the attestation store
+        shell: bash
+        run: |
+          set -euo pipefail
+          expected="https://reports.policylabs.dev/?repo=${GITHUB_REPOSITORY}&digest=${SUBJECT}"
+          if [ "$REPORT_URL" != "$expected" ]; then
+            echo "::error::unexpected report-url output: ${REPORT_URL}"
+            exit 1
+          fi
+          # The store may take a moment to list what was just pushed
+          count=0
+          for attempt in 1 2 3 4 5; do
+            # Until it does, the store answers with an error and no count
+            count="$(gh api "repos/${GITHUB_REPOSITORY}/attestations/${SUBJECT}?predicate_type=https://policylabs.dev/compliance/report/v0" \
+              --jq '.attestations | length' 2>/dev/null)" || count=0
+            case "$count" in
+              ''|*[!0-9]*) count=0 ;;
+            esac
+            if [ "$count" -gt 0 ]; then
+              break
+            fi
+            sleep $((attempt * 3))
+          done
+          if [ "$count" -eq 0 ]; then
+            echo "::error::the attestation store has no compliance report for ${SUBJECT}"
+            exit 1
+          fi
+          echo "The attestation store lists ${count} compliance report(s) for ${SUBJECT}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT_URL: ${{ steps.compliance.outputs.report-url }}
