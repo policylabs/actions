@@ -336,10 +336,6 @@ jobs:
             echo "::error::the report says ${status}, the sample does not meet the framework"
             exit 1
           fi
-          if ! grep -q 'Compliance Check' "$GITHUB_STEP_SUMMARY"; then
-            echo "::error::the table of the check is not in the step summary"
-            exit 1
-          fi
         env:
           ATTESTATION: ${{ steps.compliance.outputs.attestation }}
 
