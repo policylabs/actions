@@ -271,6 +271,117 @@ jobs:
           policy: "git+https://github.com/carabiner-dev/policies#slsa/has-attestation.json"
           attest: "false"
 
+  # The results of a verification, with their evidence, signed and pushed to
+  # the attestation store of this repository: that the bnd release binary
+  # has a SLSA provenance attestation, which is true. Neither pushing nor
+  # the evidence is in an AMPEL release yet, so AMPEL is built from source.
+  # Pull requests from forks get neither the identity to sign nor the
+  # permission to push, so the job is skipped for them.
+  test-ampel-verify-push:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write     # To sign the results keyless
+      attestations: write # To push them to the attestation store
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download bnd binary as test subject
+        id: subject
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -sSfL --retry 3 --retry-all-errors --retry-delay 2 -o /tmp/bnd \
+            "https://github.com/carabiner-dev/bnd/releases/download/v0.4.1/bnd-v0.4.1-linux-amd64"
+          echo "digest=sha256:$(sha256sum /tmp/bnd | awk '{print $1}')" >> "$GITHUB_OUTPUT"
+
+      # No file is asked for: what is pushed is attested all the same. The
+      # subject is given by its digest and not as the file: of a file AMPEL
+      # records two digests, and the attestation store of GitHub takes
+      # statements about a subject with one.
+      - name: Verify bnd and push the results
+        uses: ./ampel/verify
+        with:
+          subject: ${{ steps.subject.outputs.digest }}
+          collector: https://github.com/carabiner-dev/bnd/releases/download/v0.4.1/attestations.jsonl
+          policy: "git+https://github.com/carabiner-dev/policies#slsa/has-attestation.json"
+          attest: "false"
+          embed-evidence: "true"
+          push: github:${{ github.repository }}
+          ampel-source-ref: 86082d65c67f7bb2fd32c0b47eb61e1e83a46c56
+
+      - name: Check the results are in the attestation store
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The store may take a moment to list what was just pushed
+          count=0
+          for attempt in 1 2 3 4 5; do
+            # Until it does, the store answers with an error and no count.
+            # The predicate type goes as a field: gh reads an endpoint with
+            # :// in it as an address of its own.
+            count="$(gh api --method GET "repos/${GITHUB_REPOSITORY}/attestations/${DIGEST}" \
+              -f predicate_type=https://carabiner.dev/ampel/resultset/v0 \
+              --jq '.attestations | length' 2>/dev/null)" || count=0
+            case "$count" in
+              ''|*[!0-9]*) count=0 ;;
+            esac
+            if [ "$count" -gt 0 ]; then
+              break
+            fi
+            sleep $((attempt * 3))
+          done
+          if [ "$count" -eq 0 ]; then
+            echo "::error::the attestation store has no results attestation for ${DIGEST}"
+            exit 1
+          fi
+          echo "The attestation store lists ${count} results attestation(s) for ${DIGEST}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ steps.subject.outputs.digest }}
+
+  # With the AMPEL release the installer ships, which cannot push yet, the
+  # action fails saying so: asking to push does not make it build AMPEL.
+  test-ampel-verify-push-unsupported:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download bnd binary as test subject
+        shell: bash
+        run: |
+          curl -sSfL --retry 3 --retry-all-errors --retry-delay 2 -o /tmp/bnd \
+            "https://github.com/carabiner-dev/bnd/releases/download/v0.4.1/bnd-v0.4.1-linux-amd64"
+
+      - name: Ask a release that cannot push to push
+        id: unsupported
+        continue-on-error: true
+        uses: ./ampel/verify
+        with:
+          subject: /tmp/bnd
+          collector: https://github.com/carabiner-dev/bnd/releases/download/v0.4.1/attestations.jsonl
+          policy: "git+https://github.com/carabiner-dev/policies#slsa/has-attestation.json"
+          attest: "false"
+          ampel-version: v1.5.0
+          push: github:${{ github.repository }}
+
+      - name: Check the step failed
+        shell: bash
+        run: |
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::ampel/verify did not fail with an AMPEL that cannot push"
+            exit 1
+          fi
+        env:
+          OUTCOME: ${{ steps.unsupported.outcome }}
+
   # The check runs on the results of a made up project, the sample of the
   # dashboard, against the OSPS Baseline as it is published. Compliance
   # reports are not in an AMPEL release yet, so AMPEL is built from source.

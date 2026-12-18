@@ -45,6 +45,7 @@ its attestations against a policy.
 | `attest-format` | No | `ampel` | Format of the results attestation |
 | `results-path` | No | `ampel.intoto.json` | Path to store the results attestation |
 | `push-attestation` | No | `false` | Pushes the attestation to the GitHub attestations store |
+| `embed-evidence` | No | `false` | Record in the results the attestations that were evaluated, so that the results attestation carries its evidence |
 | `push` | No | `""` | Repositories to push the results attestation to, as AMPEL's `--push` takes them: `github:owner/repo` is the GitHub attestation store of a repository |
 | `github-token` | No | The workflow's token | Token for the repositories on GitHub that attestations are read from and pushed to |
 | `attestation` | No | `""` | Comma separated list of additional attestations to ingest |
@@ -53,6 +54,8 @@ its attestations against a policy.
 | `keydata` | No | `""` | Raw key material to use for verification |
 | `fail` | No | `true` | Fail the workflow if the policy fails |
 | `ampel-version` | No | The installer's default | AMPEL version to install and run the verification with |
+| `ampel-source-ref` | No | `""` | Build AMPEL from source at this branch, tag or full commit hash instead of installing a release. No other input makes the action build AMPEL |
+| `ampel-source-repository` | No | `policylabs/ampel` | GitHub repository to build AMPEL from when `ampel-source-ref` is set |
 
 #### Examples
 
@@ -97,7 +100,13 @@ its attestations against a policy.
 as AMPEL's collectors are. AMPEL does the pushing, to any repository that can
 store attestations: the GitHub attestation store, the notes of a commit, a
 release and an OCI registry among them. The step fails when the AMPEL
-installed cannot push yet: pushing needs a release with `--push`.
+installed cannot push yet: pushing needs a release with `--push`, or an AMPEL
+built from source with `ampel-source-ref`.
+
+The attestation store of GitHub only takes statements whose subject has one
+digest. AMPEL records two for a file, its sha256 and its sha512, so to push
+there give the subject as a digest (`sha256:...`, or `sha1:` and a commit)
+and not as a path.
 
 ```yaml
 permissions:
@@ -108,7 +117,7 @@ steps:
   - uses: policylabs/actions/ampel/verify@<sha> # <version>
     with:
       policy: '.ampel/policy.yaml'
-      subject: 'path/to/artifact'
+      subject: sha1:${{ github.sha }}
       collector: 'github'
       push: github:${{ github.repository }}
 ```
