@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: Copyright 2025 The Policy Labs Project Contributors
 # SPDX-License-Identifier: Apache-2.0
 ---
-# Optional --key/--context flags are built as bash arrays for safe quoting.
+# Optional --key/--context/--push flags are built as bash arrays for safe
+# quoting.
 name: 'Verify Policy'
 author: policylabs
 description: 'Verifies a subject against a policy'
@@ -34,6 +35,23 @@ inputs:
     description: 'Pushes the attestation to the GitHub attestations store'
     required: false
     default: "false"
+  push:
+    description: >
+      Repositories to push the results attestation to, named as AMPEL's
+      collectors are, one per line or comma separated: `github:owner/repo`
+      is the GitHub attestation store of a repository (it takes signed
+      attestations, and the job needs the attestations: write permission).
+      AMPEL pushes to any repository that can store attestations, among
+      them the notes of a commit, a release and an OCI registry. What is
+      pushed is the attestation in attest-format, also when `attest` is
+      false and no file is written. The action fails when the AMPEL
+      installed cannot push yet.
+    required: false
+    default: ""
+  github-token:
+    description: 'Token for the repositories on GitHub that attestations are read from and pushed to'
+    required: false
+    default: ${{ github.token }}
   attestation:
     description: 'Comma separated list of attestations to ingest'
     required: false
@@ -94,11 +112,14 @@ runs:
       shell: bash
       run: |
         ATTEST="${INPUTS_ATTEST}"
+        SIGN="true"
         if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
           echo "::notice::Attestation disabled: no token available for workflow_dispatch events"
           ATTEST="false"
+          SIGN="false"
         fi
         echo "attest=${ATTEST}" >> "$GITHUB_OUTPUT"
+        echo "sign=${SIGN}" >> "$GITHUB_OUTPUT"
       env:
         INPUTS_ATTEST: ${{ inputs.attest }}
 
@@ -141,9 +162,31 @@ runs:
           ctx_flags=(--context "${INPUTS_CONTEXT}")
         fi
 
-        # When attesting, have ampel sign the results attestation itself.
-        # The default sigstore backend picks up the workflow identity token.
+        # The repositories to push the results attestation to: one per line
+        # or comma-separated.
+        push_flags=()
+        while IFS= read -r line; do
+          # Trim the surrounding whitespace
+          location="${line#"${line%%[![:space:]]*}"}"
+          location="${location%"${location##*[![:space:]]}"}"
+          if [ -n "${location}" ]; then
+            push_flags+=(--push="${location}")
+          fi
+        done <<< "${INPUTS_PUSH//,/$'\n'}"
+
+        # Pushing is asked of the AMPEL that is installed: one that cannot
+        # push yet fails the step, it is not replaced with another.
+        if [ "${#push_flags[@]}" -gt 0 ] && ! ampel verify --help 2>&1 | grep -q -- '--push'; then
+          echo "::error::The ampel installed cannot push attestations (it has no --push flag): set ampel-version to a release that can"
+          exit 1
+        fi
+
+        # When attesting, to a file or to push, have ampel sign the results
+        # attestation itself. The default sigstore backend picks up the
+        # workflow identity token.
         if [ "${STEPS_ATTEST_CHECK_OUTPUTS_ATTEST}" = "true" ]; then
+          sign_flags+=(--sign)
+        elif [ "${#push_flags[@]}" -gt 0 ] && [ "${STEPS_ATTEST_CHECK_OUTPUTS_SIGN}" = "true" ]; then
           sign_flags+=(--sign)
         fi
 
@@ -170,6 +213,7 @@ runs:
           "${key_flags[@]}"
           "${ctx_flags[@]}"
           "${sign_flags[@]}"
+          "${push_flags[@]}"
         )
 
         rc=0
@@ -205,6 +249,9 @@ runs:
         INPUTS_FAIL: ${{ inputs.fail }}
         INPUTS_RESULTS: ${{ inputs.results }}
         STEPS_ATTEST_CHECK_OUTPUTS_ATTEST: ${{ steps.attest-check.outputs.attest }}
+        STEPS_ATTEST_CHECK_OUTPUTS_SIGN: ${{ steps.attest-check.outputs.sign }}
+        INPUTS_PUSH: ${{ inputs.push }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
         INPUTS_ATTEST_FORMAT: ${{ inputs.attest-format }}
         INPUTS_RESULTS_PATH: ${{ inputs.results-path }}
         INPUTS_ATTESTATION: ${{ inputs.attestation }}

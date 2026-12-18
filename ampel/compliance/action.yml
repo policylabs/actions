@@ -83,6 +83,21 @@ inputs:
     description: 'Sign the attestation, keyless with the identity of the workflow. The job needs the id-token: write permission'
     required: false
     default: "true"
+  push:
+    description: >
+      Repositories to push the attestation to, named as AMPEL's collectors
+      are: `github:owner/repo` is the GitHub attestation store of a
+      repository, where the dashboard at reports.policylabs.dev finds the
+      report of a commit (it takes signed attestations, and the job needs
+      the attestations: write permission). AMPEL pushes to any repository
+      that can store attestations, among them the notes of a commit, a
+      release and an OCI registry.
+    required: false
+    default: ""
+  github-token:
+    description: 'Token for the repositories on GitHub the attestation is pushed to'
+    required: false
+    default: ${{ github.token }}
   summary:
     description: 'Write the table of the check to the workflow step summary'
     required: false
@@ -107,6 +122,9 @@ outputs:
   attestation:
     description: 'Path of the attestation of the check, empty when it was not attested'
     value: ${{ steps.check.outputs.attestation }}
+  report-url:
+    description: 'Address of the report in the dashboard, when the report was pushed to the attestation store of a repository and its subject is a digest the dashboard looks up'
+    value: ${{ steps.check.outputs.report-url }}
 runs:
   using: composite
   steps:
@@ -189,11 +207,17 @@ runs:
         # The reason of an exclusion and its list of IDs have commas
         add_list --exclude "${INPUTS_EXCLUDE}" false
 
+        # What is pushed is the attestation in attest-format, the one
+        # written to the file when there is a file.
+        push_count="${#args[@]}"
+        add_list --push "${INPUTS_PUSH}" true
+        push_count="$(( ${#args[@]} - push_count ))"
+
         if [ "${INPUTS_ATTEST}" = "true" ]; then
-          args+=(--attest-results
-            --attest-format="${INPUTS_ATTEST_FORMAT}"
-            --results-path="${INPUTS_RESULTS_PATH}"
-          )
+          args+=(--attest-results --results-path="${INPUTS_RESULTS_PATH}")
+        fi
+        if [ "${INPUTS_ATTEST}" = "true" ] || [ "${push_count}" -gt 0 ]; then
+          args+=(--attest-format="${INPUTS_ATTEST_FORMAT}")
           # The default sigstore backend picks up the workflow identity token
           if [ "${INPUTS_SIGN}" = "true" ]; then
             args+=(--sign)
@@ -207,8 +231,18 @@ runs:
         # A subject that does not meet the framework and a check that could
         # not run both exit non-zero. Only the first writes its table, so the
         # table goes out before the exit code does.
+        # AMPEL says a check could not run, or that its attestation could not
+        # be written or pushed, with an error on stderr: what it writes there
+        # is kept to tell that apart, and shown.
         rc=0
-        table="$(ampel "${args[@]}")" || rc=$?
+        errors="$(mktemp)"
+        table="$(ampel "${args[@]}" 2>"${errors}")" || rc=$?
+        cat "${errors}" >&2
+        failed="false"
+        if grep -q '^Error:' "${errors}"; then
+          failed="true"
+        fi
+        rm -f "${errors}"
         if [ -n "${table}" ]; then
           echo "${table}"
           if [ "${INPUTS_SUMMARY}" = "true" ]; then
@@ -222,6 +256,24 @@ runs:
 
         if [ "${INPUTS_ATTEST}" = "true" ] && [ -s "${INPUTS_RESULTS_PATH}" ]; then
           echo "attestation=${INPUTS_RESULTS_PATH}" >> "$GITHUB_OUTPUT"
+        fi
+
+        # AMPEL pushes before it exits, also when the subject does not meet
+        # the framework. The dashboard looks a report up in the attestation
+        # store of a repository, by the digest of its subject.
+        if [ "${failed}" = "false" ] && [ "${INPUTS_ATTEST_FORMAT}" = "report" ] &&
+          [[ "${INPUTS_SUBJECT}" =~ ^(sha1|sha256|sha512):[0-9a-f]+$ ]]; then
+          for arg in "${args[@]}"; do
+            if [[ "${arg}" =~ ^--push=github:([A-Za-z0-9-]+/[A-Za-z0-9._-]+)$ ]]; then
+              url="https://reports.policylabs.dev/?repo=${BASH_REMATCH[1]}&digest=${INPUTS_SUBJECT}"
+              echo "report-url=${url}" >> "$GITHUB_OUTPUT"
+              echo "::notice::Compliance report: ${url}"
+              if [ "${INPUTS_SUMMARY}" = "true" ]; then
+                echo "[Read the compliance report](${url})" >> "$GITHUB_STEP_SUMMARY"
+              fi
+              break
+            fi
+          done
         fi
 
         exit "${rc}"
@@ -241,5 +293,7 @@ runs:
         INPUTS_ATTEST_FORMAT: ${{ inputs.attest-format }}
         INPUTS_RESULTS_PATH: ${{ inputs.results-path }}
         INPUTS_SIGN: ${{ inputs.sign }}
+        INPUTS_PUSH: ${{ inputs.push }}
         INPUTS_SUMMARY: ${{ inputs.summary }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
         INPUTS_FAIL: ${{ inputs.fail }}
