@@ -45,11 +45,14 @@ its attestations against a policy.
 | `attest-format` | No | `ampel` | Format of the results attestation |
 | `results-path` | No | `ampel.intoto.json` | Path to store the results attestation |
 | `push-attestation` | No | `false` | Pushes the attestation to the GitHub attestations store |
+| `push` | No | `""` | Repositories to push the results attestation to, as AMPEL's `--push` takes them: `github:owner/repo` is the GitHub attestation store of a repository |
+| `github-token` | No | The workflow's token | Token for the repositories on GitHub that attestations are read from and pushed to |
 | `attestation` | No | `""` | Comma separated list of additional attestations to ingest |
 | `signer` | No | `""` | Comma separated list of expected signer identity slugs |
 | `key` | No | `""` | Path to a key file to use for verification |
 | `keydata` | No | `""` | Raw key material to use for verification |
 | `fail` | No | `true` | Fail the workflow if the policy fails |
+| `ampel-version` | No | The installer's default | AMPEL version to install and run the verification with |
 
 #### Examples
 
@@ -86,6 +89,28 @@ its attestations against a policy.
     attest: 'true'
     push-attestation: 'true'
     results-path: 'verification-results.json'
+```
+
+**Verification that pushes its results to the attestation store:**
+
+`push` takes the repositories to push the signed results attestation to, named
+as AMPEL's collectors are. AMPEL does the pushing, to any repository that can
+store attestations: the GitHub attestation store, the notes of a commit, a
+release and an OCI registry among them. The step fails when the AMPEL
+installed cannot push yet: pushing needs a release with `--push`.
+
+```yaml
+permissions:
+  contents: read
+  id-token: write     # To sign the results
+  attestations: write # To push them
+steps:
+  - uses: policylabs/actions/ampel/verify@<sha> # <version>
+    with:
+      policy: '.ampel/policy.yaml'
+      subject: 'path/to/artifact'
+      collector: 'github'
+      push: github:${{ github.repository }}
 ```
 
 **Verification without failing the workflow:**
