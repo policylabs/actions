@@ -11,6 +11,15 @@ updates:
       interval: "daily"
     open-pull-requests-limit: 10
     groups:
+      # The actions of carabiner-dev/actions move together, in one pull
+      # request: they install the same tools, and two of them at different
+      # commits can ask for two versions of one tool, which fails the job.
+      # They are pinned by commit, with no version to tell a minor update
+      # from a major one, so the group takes every update. It goes first: an
+      # update lands in the first group that matches it.
+      carabiner-actions:
+        patterns:
+          - "carabiner-dev/actions/*"
       actions:
         update-types:
           - "minor"
