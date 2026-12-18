@@ -118,11 +118,32 @@ runs:
     # ------------------------------------------------------------------
     # Policy documents committed to the repository, attested to the commit
     # ------------------------------------------------------------------
+    # The file is security-insights.yml since version 2 of the spec, at the
+    # top of the repository or in .github/. Version 1 named it
+    # SECURITY-INSIGHTS.yml: the name is matched in any case, and with
+    # either YAML extension. The one at the top wins.
+    - name: Find the Security Insights file
+      id: security-insights
+      shell: bash
+      run: |
+        path=""
+        for dir in . .github; do
+          [[ -d "${dir}" ]] || continue
+          found="$(find "${dir}" -maxdepth 1 -type f \
+            \( -iname 'security-insights.yml' -o -iname 'security-insights.yaml' \) |
+            LC_ALL=C sort | head -n 1)"
+          if [[ -n "${found}" ]]; then
+            path="${found#./}"
+            break
+          fi
+        done
+        echo "path=${path}" >> "${GITHUB_OUTPUT}"
+
     - name: Attest Security Insights
-      if: hashFiles('SECURITY-INSIGHTS.yml') != ''
+      if: steps.security-insights.outputs.path != ''
       uses: carabiner-dev/actions/bnd/commit@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
       with:
-        path: SECURITY-INSIGHTS.yml
+        path: ${{ steps.security-insights.outputs.path }}
         type: https://github.com/ossf/security-insights-spec
         output: attestations/si.bundle.json
 
