@@ -102,9 +102,13 @@ runs:
     # ------------------------------------------------------------------
     # Software bill of materials
     # ------------------------------------------------------------------
-    - name: Generate SBOMs
-      uses: carabiner-dev/actions/sbom/source@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
+    # One SBOM of the whole repository, attested about the repository at
+    # the commit: the policies are evaluated on the commit, and an SBOM
+    # about one of its packages would not be found for it.
+    - name: Generate the SBOM
+      uses: carabiner-dev/actions/sbom/source@6947bce0fde12bf7c59e2398ea3a73cf2f044fbc # unpack v0.5.1, post v1.3.2
       with:
+        unified: 'true'
         format: spdx
         files: 'true'
         sign: 'true'
@@ -116,7 +120,7 @@ runs:
     # ------------------------------------------------------------------
     - name: Attest Security Insights
       if: hashFiles('SECURITY-INSIGHTS.yml') != ''
-      uses: carabiner-dev/actions/bnd/commit@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/bnd/commit@6947bce0fde12bf7c59e2398ea3a73cf2f044fbc # unpack v0.5.1, post v1.3.2
       with:
         path: SECURITY-INSIGHTS.yml
         type: https://github.com/ossf/security-insights-spec
@@ -124,7 +128,7 @@ runs:
 
     - name: Attest OpenEoX
       if: hashFiles('.openeox.json') != ''
-      uses: carabiner-dev/actions/bnd/commit@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/bnd/commit@6947bce0fde12bf7c59e2398ea3a73cf2f044fbc # unpack v0.5.1, post v1.3.2
       with:
         path: .openeox.json
         type: https://docs.oasis-open.org/openeox/core/v1.0
@@ -135,14 +139,14 @@ runs:
     # ------------------------------------------------------------------
     - name: Attest organization settings
       if: github.event.organization.login != ''
-      uses: carabiner-dev/actions/snappy/snap@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/snappy/snap@6947bce0fde12bf7c59e2398ea3a73cf2f044fbc # unpack v0.5.1, post v1.3.2
       with:
         spec: builtin:github/org.yaml
         vars: ORG=${{ github.event.organization.login }}
         output: attestations/org.bundle.json
 
     - name: Attest branch rules
-      uses: carabiner-dev/actions/snappy/snap@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/snappy/snap@6947bce0fde12bf7c59e2398ea3a73cf2f044fbc # unpack v0.5.1, post v1.3.2
       with:
         spec: builtin:github/branch-rules.yaml
         vars: |
@@ -152,7 +156,7 @@ runs:
         output: attestations/branch.bundle.json
 
     - name: Attest repository settings
-      uses: carabiner-dev/actions/snappy/snap@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/snappy/snap@6947bce0fde12bf7c59e2398ea3a73cf2f044fbc # unpack v0.5.1, post v1.3.2
       with:
         spec: builtin:github/repo.yaml
         vars: |
@@ -166,7 +170,7 @@ runs:
     # installer goes away once it can.
     # ------------------------------------------------------------------
     - name: Install Scorecard
-      uses: carabiner-dev/actions/install/scorecard@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/install/scorecard@6947bce0fde12bf7c59e2398ea3a73cf2f044fbc # unpack v0.5.1, post v1.3.2
 
     - name: Run Scorecard
       env:
@@ -182,7 +186,7 @@ runs:
           > scorecard.intoto.json
 
     - name: Attest Scorecard results
-      uses: carabiner-dev/actions/bnd/sign@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/bnd/sign@6947bce0fde12bf7c59e2398ea3a73cf2f044fbc # unpack v0.5.1, post v1.3.2
       with:
         json-path: scorecard.intoto.json
         output: attestations/scorecard.bundle.json
@@ -192,7 +196,7 @@ runs:
     # ------------------------------------------------------------------
     - name: Attest tests
       if: hashFiles('go.mod') != ''
-      uses: carabiner-dev/actions/beaker/tests@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/beaker/tests@6947bce0fde12bf7c59e2398ea3a73cf2f044fbc # unpack v0.5.1, post v1.3.2
       with:
         output: attestations/tests.bundle.json
 
@@ -211,7 +215,7 @@ runs:
 
     - name: Attest OSV results
       if: hashFiles('osv-results.json') != ''
-      uses: carabiner-dev/actions/bnd/sign@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/bnd/sign@6947bce0fde12bf7c59e2398ea3a73cf2f044fbc # unpack v0.5.1, post v1.3.2
       with:
         json-path: osv-results.json
         is-predicate: 'true'
@@ -220,7 +224,7 @@ runs:
         output: attestations/osv-results.bundle.json
 
     - name: Attest VEX document
-      uses: carabiner-dev/actions/vexflow/assemble@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/vexflow/assemble@6947bce0fde12bf7c59e2398ea3a73cf2f044fbc # unpack v0.5.1, post v1.3.2
       with:
         branch: ${{ inputs.branch || github.event.repository.default_branch }}
         output: attestations/openvex.bundle.json
@@ -284,7 +288,7 @@ runs:
     # Pack everything and evaluate the policy
     # ------------------------------------------------------------------
     - name: Pack attestations
-      uses: carabiner-dev/actions/bnd/pack@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # installers-on-drop, post v1.3.2
+      uses: carabiner-dev/actions/bnd/pack@6947bce0fde12bf7c59e2398ea3a73cf2f044fbc # unpack v0.5.1, post v1.3.2
       with:
         bundles: |
           attestations/
