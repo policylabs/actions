@@ -205,6 +205,47 @@ jobs:
         env:
           OUTCOME: ${{ steps.rejected.outcome }}
 
+  # A source build installs unreleased code, so there is no release to check
+  # it against: the test is that the binary on the PATH is the commit asked
+  # for, and that it carries a version later than the last release.
+  test-ampel-from-source:
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.runner }}
+    env:
+      COMMIT: 478619cf5f3875aceaaa8fd956725f9fff01071a
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build ampel from source
+        uses: ./install/ampel
+        with:
+          source-ref: ${{ env.COMMIT }}
+          install-dir: $HOME/source-test
+
+      - name: Check the build is the commit asked for
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(ampel version)"
+          echo "$version"
+          commit="$(echo "$version" | sed -n 's/^GitCommit:[[:space:]]*//p' | tr -d '\r')"
+          if [ "$commit" != "$COMMIT" ]; then
+            echo "::error::ampel was built from ${commit}, not from ${COMMIT}"
+            exit 1
+          fi
+          git_version="$(echo "$version" | sed -n 's/^GitVersion:[[:space:]]*//p' | tr -d '\r')"
+          if [ "$(printf 'v1.5.0\n%s\n' "$git_version" | sort -V | head -n1)" != "v1.5.0" ]; then
+            echo "::error::the source build reports ${git_version}, which does not follow the last release"
+            exit 1
+          fi
+
   test-ampel-verify:
     runs-on: ubuntu-latest
     permissions:

@@ -16,12 +16,138 @@ inputs:
     description: 'AMPEL Version to Install'
     required: false
     default: 'v1.5.0'
+  source-ref:
+    description: >
+      Build AMPEL from source at this branch, tag or full commit hash instead
+      of installing a release, to run code that is not released yet. `version`
+      is ignored. A source build has no provenance to verify: what is trusted
+      is the repository and the ref. The build installs the latest stable Go
+      on the runner, which stays on the PATH for the steps that follow.
+    required: false
+    default: ''
+  source-repository:
+    description: 'GitHub repository (owner/name) to build AMPEL from when `source-ref` is set'
+    required: false
+    default: 'policylabs/ampel'
 runs:
   using: "composite"
   steps:
-    - uses: $/install/download-and-verify
+    - if: inputs.source-ref == ''
+      uses: $/install/download-and-verify
       with:
         tool: ampel
         version: ${{ inputs.version }}
         install-dir: ${{ inputs.install-dir }}
         attestation-file: ampel-${{ inputs.version }}.provenance.json
+
+    # Building from source. Go is only installed on this path: installing a
+    # release never touches the runner's Go.
+    - if: inputs.source-ref != ''
+      name: Fetch the ampel source
+      id: source
+      shell: bash
+      run: |
+        set -euo pipefail
+
+        case "$INPUTS_INSTALL_DIR" in
+          ''|*[!A-Za-z0-9._/\$~-]*)
+            echo "::error::install-dir must be non-empty and contain only [A-Za-z0-9._/\$~-]; got: $INPUTS_INSTALL_DIR"
+            exit 1
+            ;;
+        esac
+        # The value arrives through env, so the shell never expands a $HOME
+        # or ~ prefix: it is resolved here.
+        case "$INPUTS_INSTALL_DIR" in
+          '$HOME'|'$HOME'/*) dir="${HOME}${INPUTS_INSTALL_DIR#\$HOME}" ;;
+          '~'|'~'/*)         dir="${HOME}${INPUTS_INSTALL_DIR#\~}" ;;
+          *)                 dir="$INPUTS_INSTALL_DIR" ;;
+        esac
+
+        # The repository ends up in a URL and the ref in a git command line.
+        if ! [[ "$SOURCE_REPOSITORY" =~ ^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+$ ]]; then
+          echo "::error::source-repository must be a GitHub repository as owner/name; got: $SOURCE_REPOSITORY"
+          exit 1
+        fi
+        if ! [[ "$SOURCE_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/+-]*$ ]]; then
+          echo "::error::source-ref must be a branch, a tag or a full commit hash; got: $SOURCE_REF"
+          exit 1
+        fi
+        if ! command -v git >/dev/null 2>&1; then
+          echo "::error::Building ampel from source needs git on the runner"
+          exit 1
+        fi
+
+        src="$(mktemp -d)"
+        git init -q "$src"
+        git -C "$src" remote add origin "https://github.com/${SOURCE_REPOSITORY}"
+        # The history and the tags come along, without the file contents, so
+        # that Go can stamp the build with a version that follows the last
+        # release instead of v0.0.0: other actions compare ampel's version.
+        if ! git -C "$src" fetch -q --filter=blob:none --tags origin "$SOURCE_REF"; then
+          echo "::error::Could not fetch ${SOURCE_REF} from ${SOURCE_REPOSITORY}. A commit has to be given by its full hash"
+          exit 1
+        fi
+        git -C "$src" checkout -q --detach FETCH_HEAD
+
+        {
+          echo "src=${src}"
+          echo "dir=${dir}"
+          echo "commit=$(git -C "$src" rev-parse HEAD)"
+        } >> "$GITHUB_OUTPUT"
+      env:
+        INPUTS_INSTALL_DIR: ${{ inputs.install-dir }}
+        SOURCE_REF: ${{ inputs.source-ref }}
+        SOURCE_REPOSITORY: ${{ inputs.source-repository }}
+
+    # The latest stable Go, resolved and installed as ampel's release
+    # workflow does.
+    - if: inputs.source-ref != ''
+      name: Determine Go versions
+      id: go-versions
+      uses: carabiner-dev/actions/go/versions@20b42ced59c8ec0c92983c178012d9400cdeb4c8 # post v1.3.2
+      with:
+        go-mod-path: ${{ steps.source.outputs.src }}/go.mod
+
+    - if: inputs.source-ref != ''
+      name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      with:
+        go-version: ${{ steps.go-versions.outputs.GO_MINOR_VERSION_STABLE }}
+        check-latest: true
+        cache: false
+
+    - if: inputs.source-ref != ''
+      name: Build ampel from source
+      shell: bash
+      run: | # zizmor: ignore[github-env] install-dir validated upstream
+        set -euo pipefail
+
+        ext=""
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          ext=".exe"
+        fi
+
+        echo "::group::Build ampel from ${SOURCE_REPOSITORY} at ${COMMIT}"
+        go version
+        # Built as the releases are
+        (cd "$SRC" && CGO_ENABLED=0 GOFLAGS="" go build -trimpath -o "ampel${ext}" ./cmd/ampel)
+
+        mkdir -p "${INSTALL_DIR}/bin"
+        mv "${SRC}/ampel${ext}" "${INSTALL_DIR}/bin/ampel${ext}"
+        rm -rf "$SRC"
+        echo "::endgroup::"
+
+        bin="${INSTALL_DIR}/bin"
+        if [ "$RUNNER_OS" = "Windows" ]; then
+          # PATH takes a Windows-style path
+          bin="$(cygpath -w "$bin")"
+        fi
+        echo "$bin" >> "$GITHUB_PATH"
+
+        echo "::notice::ampel was built from source, ${SOURCE_REPOSITORY} at ${COMMIT}: no provenance was verified"
+        "${INSTALL_DIR}/bin/ampel${ext}" version
+      env:
+        SOURCE_REPOSITORY: ${{ inputs.source-repository }}
+        SRC: ${{ steps.source.outputs.src }}
+        INSTALL_DIR: ${{ steps.source.outputs.dir }}
+        COMMIT: ${{ steps.source.outputs.commit }}

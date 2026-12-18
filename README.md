@@ -200,3 +200,28 @@ jobs:
 | Action | Description |
 | --- | --- |
 | `install/ampel` | Installs the 🔴🟡🟢 AMPEL policy engine into the runner environment |
+
+#### Building AMPEL from source
+
+`install/ampel` installs a release and verifies its SLSA provenance. To run
+code that is not released yet, give it a `source-ref` and it builds AMPEL from
+that branch, tag or full commit hash instead:
+
+```yaml
+- uses: policylabs/actions/install/ampel@<sha> # <version>
+  with:
+    source-ref: main
+```
+
+A source build has no provenance to verify: what is trusted is the repository
+and the ref, so pin a commit hash when it matters. The build installs the
+latest stable Go on the runner, as AMPEL's releases are built with, and it
+stays on the PATH for the steps that follow. Installing a release does not
+touch the runner's Go.
+
+| Input | Required | Default | Description |
+| --- | --- | --- | --- |
+| `version` | No | The latest release this repository was updated for | AMPEL release to install |
+| `install-dir` | No | `$HOME/.carabiner` | Directory to install into; the binary goes in its `bin` |
+| `source-ref` | No | `""` | Branch, tag or full commit hash to build AMPEL from, instead of installing a release |
+| `source-repository` | No | `policylabs/ampel` | GitHub repository to build from when `source-ref` is set |
