@@ -41,8 +41,10 @@ inputs:
   policy:
     description: AMPEL policy or policy set to evaluate the evidence against
     required: false
+    # The next version of the set, from the preview of the policies: it
+    # needs the AMPEL built from ampel-source-ref, which no release has yet.
     # TODO: Pin this once we finalize the policy group
-    default: git+https://github.com/carabiner-dev/policies#sets/baseline/osps-baseline.policy.json
+    default: git+https://github.com/policylabs/policies#preview/sets/baseline/osps-baseline.policy.json
   branch:
     description: Branch to evaluate, defaults to the repository's default.
     required: false
@@ -74,10 +76,11 @@ inputs:
       Commit of AMPEL to build and run. The compliance report, the evidence
       in the results and the push are not in an AMPEL release yet: until they
       are, AMPEL is built from source. Set to an empty string to install the
-      release instead.
+      release instead: the default policy set does not load in it, so name
+      one that does in policy.
     required: false
     # TODO: Drop the default once an AMPEL release has them
-    default: 31acae1d6c01fabdd4ca1586143a6f8bb6f01543
+    default: b9259fdea21602792e1f98f4aa122e9c801e9894
 outputs:
   report-url:
     description: Address of the compliance report in the dashboard, when it was pushed
