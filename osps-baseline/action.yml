@@ -53,6 +53,14 @@ inputs:
     description: Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it.
     required: false
     default: SLSA Source
+  evaluate-after:
+    description: >
+      Seconds from the start of the action before the evidence is
+      evaluated, to give what else attests the commit, in other workflows,
+      the time to finish. The action waits for what is left of them once it
+      has gathered its own evidence. Set to 0 to evaluate as soon as it has.
+    required: false
+    default: '300'
   baseline-version:
     description: Version of the OSPS Baseline to check compliance with, a tag of ossf/security-baseline
     required: false
@@ -89,6 +97,23 @@ outputs:
 runs:
   using: composite
   steps:
+    # The evaluation starts evaluate-after seconds from here: the time the
+    # action takes to set up and to gather its own evidence counts.
+    - name: Note when the action started
+      id: start
+      shell: bash
+      env:
+        EVALUATE_AFTER: ${{ inputs.evaluate-after }}
+      run: |
+        set -euo pipefail
+
+        # Said now, not after the minutes the evidence takes to gather
+        if ! [[ "${EVALUATE_AFTER}" =~ ^[0-9]+$ ]]; then
+          echo "::error::evaluate-after is a number of seconds, not '${EVALUATE_AFTER}'"
+          exit 1
+        fi
+        echo "at=$(date +%s)" >> "${GITHUB_OUTPUT}"
+
     - name: Check out code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -252,6 +277,32 @@ runs:
       with:
         branch: ${{ inputs.branch || github.event.repository.default_branch }}
         output: attestations/openvex.bundle.json
+
+    # ------------------------------------------------------------------
+    # Time for what else attests the commit
+    # ------------------------------------------------------------------
+    # Other workflows of the repository may attest the commit too, and the
+    # push that started this one started them. The action does not know
+    # which they are and waits for none by name: it holds the evaluation
+    # until evaluate-after seconds from its start, so the wait is only
+    # what its own work left of them.
+    - name: Wait for other attesters
+      shell: bash
+      env:
+        STARTED: ${{ steps.start.outputs.at }}
+        EVALUATE_AFTER: ${{ inputs.evaluate-after }}
+      run: |
+        set -euo pipefail
+
+        # In base 10 whatever zeros the number starts with
+        elapsed=$(( $(date +%s) - STARTED ))
+        left=$(( 10#${EVALUATE_AFTER} - elapsed ))
+        if (( left <= 0 )); then
+          echo "The evidence took ${elapsed}s to gather, evaluate-after is ${EVALUATE_AFTER}s: not waiting"
+          exit 0
+        fi
+        echo "The evidence took ${elapsed}s to gather: waiting ${left}s more for other attesters, to evaluate ${EVALUATE_AFTER}s from the start"
+        sleep "${left}"
 
     # ------------------------------------------------------------------
     # SLSA source provenance, computed for this commit by another workflow

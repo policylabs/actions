@@ -351,11 +351,21 @@ repository meets the level of the Baseline that was checked.
 | `policy` | No | The OSPS Baseline policy set | AMPEL policy or policy set to evaluate the evidence against |
 | `branch` | No | The default branch | Branch to evaluate |
 | `slsa-source-workflow` | No | `SLSA Source` | Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it |
+| `evaluate-after` | No | `300` | Seconds from the start of the action before the evidence is evaluated. Set to `0` to evaluate as soon as it is gathered: see [waiting for other attesters](#waiting-for-other-attesters) |
 | `baseline-version` | No | `v2026.08.28` | Version of the OSPS Baseline to check compliance with, a tag of `ossf/security-baseline` |
 | `level` | No | `maturity-1` | Level of the Baseline to check: `maturity-1`, `maturity-2` or `maturity-3` |
 | `push` | No | `true` | Push the results and the compliance report to the attestation store of the repository. Without it the job does not need `attestations: write` |
 | `fail-on-policy` | No | `false` | Fail the job when the repository does not meet the level of the Baseline checked |
 | `ampel-source-ref` | No | A commit of AMPEL's `main` | Commit of AMPEL to build and run. What the action needs is not in an AMPEL release yet; set to an empty string to install the release instead |
+
+#### Waiting for other attesters
+
+Other workflows of the repository may attest the commit too, and the push
+that starts this one starts them. The action does not know which they are
+and waits for none by name. It holds the evaluation until `evaluate-after`
+seconds from its own start: the time it takes to set up and to gather its
+own evidence counts, so it only waits for what is left of them, and not at
+all when its own work took longer.
 
 #### Outputs
 
