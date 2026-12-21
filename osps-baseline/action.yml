@@ -242,7 +242,7 @@ runs:
     # installer goes away once it can.
     # ------------------------------------------------------------------
     - name: Install Scorecard
-      uses: carabiner-dev/actions/install/scorecard@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/install/scorecard@510e1ad68488e5f7b357cfc3d553539f7c558aff # unpack v0.5.2, post v1.3.2
 
     - name: Run Scorecard
       env:
