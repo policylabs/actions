@@ -46,7 +46,7 @@ on:
         description: Seconds from the start of the job before the evidence is evaluated, to give what else attests the commit, in other workflows, the time to finish. Set to 0 to evaluate as soon as the evidence is gathered.
         type: number
         required: false
-        default: 300
+        default: 150
       baseline-version:
         description: Version of the OSPS Baseline to check compliance with, a tag of ossf/security-baseline
         type: string
