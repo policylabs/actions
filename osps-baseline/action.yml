@@ -114,6 +114,21 @@ runs:
         fi
         echo "at=$(date +%s)" >> "${GITHUB_OUTPUT}"
 
+    # ------------------------------------------------------------------
+    # The tools, before the evidence
+    # ------------------------------------------------------------------
+    # AMPEL is installed once, here, and not by the steps that run it:
+    # built from source it takes a while, which then counts as time other
+    # attesters had and not as time added after the wait for them.
+    #
+    # A source build leaves the latest stable Go on the PATH. It comes
+    # before the Go of the repository is set up, below, so that the tests
+    # of the repository run with their own.
+    - name: Install AMPEL
+      uses: $/install/ampel
+      with:
+        source-ref: ${{ inputs.ampel-source-ref }}
+
     - name: Check out code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -385,7 +400,7 @@ runs:
         push-attestation: 'true'
         push: ${{ inputs.push == 'true' && format('github:{0}', github.repository) || '' }}
         fail: 'false'
-        ampel-source-ref: ${{ inputs.ampel-source-ref }}
+        install-ampel: 'false'
 
     # ------------------------------------------------------------------
     # Compliance with the OSPS Baseline, as it is published
@@ -434,7 +449,7 @@ runs:
         results-path: compliance.intoto.json
         push: ${{ inputs.push == 'true' && format('github:{0}', github.repository) || '' }}
         fail: ${{ inputs.fail-on-policy }}
-        ampel-source-ref: ${{ inputs.ampel-source-ref }}
+        install-ampel: 'false'
 
     # Also when the check failed the job: that report is the one to read
     - name: Upload the compliance report

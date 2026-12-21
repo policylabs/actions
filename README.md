@@ -56,6 +56,7 @@ its attestations against a policy.
 | `ampel-version` | No | The installer's default | AMPEL version to install and run the verification with |
 | `ampel-source-ref` | No | `""` | Build AMPEL from source at this branch, tag or full commit hash instead of installing a release. No other input makes the action build AMPEL |
 | `ampel-source-repository` | No | `policylabs/ampel` | GitHub repository to build AMPEL from when `ampel-source-ref` is set |
+| `install-ampel` | No | `true` | Install AMPEL before running it. Set to `false` when an earlier step of the job installed the AMPEL to run: it is taken from the PATH, and `ampel-version` and the `ampel-source-*` inputs are not read |
 
 #### Examples
 
@@ -227,6 +228,7 @@ List inputs take one value per line; all but `exclude` also take commas.
 | `ampel-version` | No | The installer's default | AMPEL version to install and run the check with |
 | `ampel-source-ref` | No | `""` | Build AMPEL from source at this branch, tag or full commit hash instead of installing a release |
 | `ampel-source-repository` | No | `policylabs/ampel` | GitHub repository to build AMPEL from when `ampel-source-ref` is set |
+| `install-ampel` | No | `true` | Install AMPEL before running it. Set to `false` when an earlier step of the job installed the AMPEL to run: it is taken from the PATH, and `ampel-version` and the `ampel-source-*` inputs are not read |
 
 Compliance reports are not in an AMPEL release yet: until they are, set
 `ampel-source-ref`.
