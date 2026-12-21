@@ -16,7 +16,6 @@
 #         id-token: write
 #         attestations: write
 #         contents: read
-#         actions: read
 #       uses: policylabs/actions/.github/workflows/osps-baseline.yaml@<sha> # <version>
 name: OSPS Baseline
 
@@ -38,11 +37,16 @@ on:
         type: string
         required: false
         default: ''
-      slsa-source-workflow:
-        description: Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it.
+      collectors:
+        description: Where to read evidence from besides what the job gathers, named as AMPEL's collectors are, one per line or comma separated. Set to an empty string to evaluate the evidence of the job alone.
         type: string
         required: false
-        default: SLSA Source
+        default: github:${{ github.repository }}
+      evaluate-after:
+        description: Seconds from the start of the job before the evidence is evaluated, to give what else attests the commit, in other workflows, the time to finish. Set to 0 to evaluate as soon as the evidence is gathered.
+        type: number
+        required: false
+        default: 300
       baseline-version:
         description: Version of the OSPS Baseline to check compliance with, a tag of ossf/security-baseline
         type: string
@@ -84,7 +88,6 @@ jobs:
       id-token: write     # To sign the attestations keyless
       attestations: write # To push the results and the report to the attestation store
       contents: read
-      actions: read       # Download the SLSA source provenance from another workflow run
     outputs:
       report-url: ${{ steps.osps-baseline.outputs.report-url }}
     steps:
@@ -94,7 +97,8 @@ jobs:
         with:
           policy: ${{ inputs.policy }}
           branch: ${{ inputs.branch }}
-          slsa-source-workflow: ${{ inputs.slsa-source-workflow }}
+          collectors: ${{ inputs.collectors }}
+          evaluate-after: ${{ inputs.evaluate-after }}
           baseline-version: ${{ inputs.baseline-version }}
           level: ${{ inputs.level }}
           push: ${{ inputs.push }}

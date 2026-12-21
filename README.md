@@ -56,6 +56,7 @@ its attestations against a policy.
 | `ampel-version` | No | The installer's default | AMPEL version to install and run the verification with |
 | `ampel-source-ref` | No | `""` | Build AMPEL from source at this branch, tag or full commit hash instead of installing a release. No other input makes the action build AMPEL |
 | `ampel-source-repository` | No | `policylabs/ampel` | GitHub repository to build AMPEL from when `ampel-source-ref` is set |
+| `install-ampel` | No | `true` | Install AMPEL before running it. Set to `false` when an earlier step of the job installed the AMPEL to run: it is taken from the PATH, and `ampel-version` and the `ampel-source-*` inputs are not read |
 
 #### Examples
 
@@ -227,6 +228,7 @@ List inputs take one value per line; all but `exclude` also take commas.
 | `ampel-version` | No | The installer's default | AMPEL version to install and run the check with |
 | `ampel-source-ref` | No | `""` | Build AMPEL from source at this branch, tag or full commit hash instead of installing a release |
 | `ampel-source-repository` | No | `policylabs/ampel` | GitHub repository to build AMPEL from when `ampel-source-ref` is set |
+| `install-ampel` | No | `true` | Install AMPEL before running it. Set to `false` when an earlier step of the job installed the AMPEL to run: it is taken from the PATH, and `ampel-version` and the `ampel-source-*` inputs are not read |
 
 Compliance reports are not in an AMPEL release yet: until they are, set
 `ampel-source-ref`.
@@ -293,7 +295,9 @@ steps:
    files, GitHub settings, Scorecard, tests, vulnerabilities and VEX) and
    packs it into one `attestations.jsonl`.
 2. It evaluates the evidence with 🔴🟡🟢 AMPEL against an OSPS Baseline
-   policy. The results are attested with the evidence they were drawn from.
+   policy, together with what its `collectors` have for the commit: unless
+   told otherwise, the attestation store of the repository. The results are attested with the evidence they were
+   drawn from.
 3. It checks those results against the Baseline as it is published, which
    gives the compliance report: for every control of a level of the Baseline,
    whether it was evaluated and how it ended.
@@ -317,7 +321,6 @@ jobs:
       id-token: write     # To sign the attestations keyless
       attestations: write # To push the results and the report to the attestation store
       contents: read
-      actions: read       # Download the SLSA source provenance from another workflow run
     steps:
       - uses: policylabs/actions/osps-baseline@<sha> # <version>
 ```
@@ -336,7 +339,6 @@ jobs:
       id-token: write
       attestations: write
       contents: read
-      actions: read
     uses: policylabs/actions/.github/workflows/osps-baseline.yaml@<sha> # <version>
 ```
 
@@ -350,12 +352,42 @@ repository meets the level of the Baseline that was checked.
 | --- | --- | --- | --- |
 | `policy` | No | The OSPS Baseline policy set | AMPEL policy or policy set to evaluate the evidence against |
 | `branch` | No | The default branch | Branch to evaluate |
-| `slsa-source-workflow` | No | `SLSA Source` | Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it |
+| `collectors` | No | `github:` and the repository | Where to read evidence from besides what the action gathers, named as AMPEL's collectors are, one per line or comma separated. Set to an empty string to evaluate the evidence of the action alone |
+| `evaluate-after` | No | `300` | Seconds from the start of the action before the evidence is evaluated. Set to `0` to evaluate as soon as it is gathered: see [waiting for other attesters](#waiting-for-other-attesters) |
 | `baseline-version` | No | `v2026.08.28` | Version of the OSPS Baseline to check compliance with, a tag of `ossf/security-baseline` |
 | `level` | No | `maturity-1` | Level of the Baseline to check: `maturity-1`, `maturity-2` or `maturity-3` |
 | `push` | No | `true` | Push the results and the compliance report to the attestation store of the repository. Without it the job does not need `attestations: write` |
 | `fail-on-policy` | No | `false` | Fail the job when the repository does not meet the level of the Baseline checked |
 | `ampel-source-ref` | No | A commit of AMPEL's `main` | Commit of AMPEL to build and run. What the action needs is not in an AMPEL release yet; set to an empty string to install the release instead |
+
+#### Waiting for other attesters
+
+Other workflows of the repository may attest the commit too, and the push
+that starts this one starts them. The action does not know which they are
+and waits for none by name. It holds the evaluation until `evaluate-after`
+seconds from its own start: the time it takes to set up and to gather its
+own evidence counts, so it only waits for what is left of them, and not at
+all when its own work took longer.
+
+What they attested is then read from the attestation store of the
+repository, by the commit: an attester has to push there, about the commit,
+for its evidence to be evaluated. Reading the store of a private repository
+needs the `attestations: read` permission, which `attestations: write`
+includes.
+
+A project that keeps attestations elsewhere names where in `collectors`,
+as AMPEL's collectors are named: the notes of a commit, a release and an
+OCI registry are among what it reads. The list replaces the default, so
+the store is named again to keep it, here with that of another repository.
+The evidence of the action is always evaluated:
+
+```yaml
+      - uses: policylabs/actions/osps-baseline@<sha> # <version>
+        with:
+          collectors: |
+            github:${{ github.repository }}
+            github:example-org/attestations
+```
 
 #### Outputs
 

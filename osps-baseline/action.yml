@@ -6,7 +6,8 @@
 # Gathers signed evidence about the repository (SBOM, committed policy
 # files, GitHub settings, Scorecard, tests, vulnerabilities and VEX), packs
 # it into one attestations.jsonl and evaluates it with AMPEL against a
-# policy. The results, with the evidence they were drawn from, are then
+# policy, with what other workflows pushed to the attestation store of the
+# repository for the commit. The results, with the evidence they were drawn from, are then
 # checked against the OSPS Baseline as it is published, which gives the
 # compliance report: for every control of a level of the Baseline, whether
 # it was evaluated and how it ended.
@@ -23,7 +24,6 @@
 #         id-token: write     # To sign the attestations keyless
 #         attestations: write # To push the results and the report to the attestation store
 #         contents: read
-#         actions: read       # Download the SLSA source provenance from another workflow run
 #       steps:
 #         - uses: policylabs/actions/osps-baseline@<sha> # <version>
 #
@@ -49,10 +49,24 @@ inputs:
     description: Branch to evaluate, defaults to the repository's default.
     required: false
     default: ''
-  slsa-source-workflow:
-    description: Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it.
+  collectors:
+    description: >
+      Where to read evidence from besides what the action gathers, named
+      as AMPEL's collectors are, one per line or comma separated. The
+      default is the attestation store of the repository, where other
+      workflows that attest the commit push. AMPEL also reads from the
+      notes of a commit, a release and an OCI registry, among others. Set
+      to an empty string to evaluate the evidence of the action alone.
     required: false
-    default: SLSA Source
+    default: github:${{ github.repository }}
+  evaluate-after:
+    description: >
+      Seconds from the start of the action before the evidence is
+      evaluated, to give what else attests the commit, in other workflows,
+      the time to finish. The action waits for what is left of them once it
+      has gathered its own evidence. Set to 0 to evaluate as soon as it has.
+    required: false
+    default: '300'
   baseline-version:
     description: Version of the OSPS Baseline to check compliance with, a tag of ossf/security-baseline
     required: false
@@ -89,6 +103,38 @@ outputs:
 runs:
   using: composite
   steps:
+    # The evaluation starts evaluate-after seconds from here: the time the
+    # action takes to set up and to gather its own evidence counts.
+    - name: Note when the action started
+      id: start
+      shell: bash
+      env:
+        EVALUATE_AFTER: ${{ inputs.evaluate-after }}
+      run: |
+        set -euo pipefail
+
+        # Said now, not after the minutes the evidence takes to gather
+        if ! [[ "${EVALUATE_AFTER}" =~ ^[0-9]+$ ]]; then
+          echo "::error::evaluate-after is a number of seconds, not '${EVALUATE_AFTER}'"
+          exit 1
+        fi
+        echo "at=$(date +%s)" >> "${GITHUB_OUTPUT}"
+
+    # ------------------------------------------------------------------
+    # The tools, before the evidence
+    # ------------------------------------------------------------------
+    # AMPEL is installed once, here, and not by the steps that run it:
+    # built from source it takes a while, which then counts as time other
+    # attesters had and not as time added after the wait for them.
+    #
+    # A source build leaves the latest stable Go on the PATH. It comes
+    # before the Go of the repository is set up, below, so that the tests
+    # of the repository run with their own.
+    - name: Install AMPEL
+      uses: $/install/ampel
+      with:
+        source-ref: ${{ inputs.ampel-source-ref }}
+
     - name: Check out code
       uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
@@ -254,59 +300,30 @@ runs:
         output: attestations/openvex.bundle.json
 
     # ------------------------------------------------------------------
-    # SLSA source provenance, computed for this commit by another workflow
+    # Time for what else attests the commit
     # ------------------------------------------------------------------
-    - name: Download SLSA source provenance
-      id: slsa-source
-      if: inputs.slsa-source-workflow != ''
-      env:
-        GH_TOKEN: ${{ github.token }}
-        REPOSITORY: ${{ github.repository }}
-        COMMIT: ${{ github.sha }}
-        WORKFLOW: ${{ inputs.slsa-source-workflow }}
+    # Other workflows of the repository may attest the commit too, and the
+    # push that started this one started them. The action does not know
+    # which they are and waits for none by name: it holds the evaluation
+    # until evaluate-after seconds from its start, so the wait is only
+    # what its own work left of them.
+    - name: Wait for other attesters
       shell: bash
+      env:
+        STARTED: ${{ steps.start.outputs.at }}
+        EVALUATE_AFTER: ${{ inputs.evaluate-after }}
       run: |
         set -euo pipefail
 
-        # Prefer a branch-push run: tag-push runs produce tag provenance
-        # that the policy chains cannot resolve.
-        run_id="$(gh run list \
-          --repo "${REPOSITORY}" \
-          --workflow "${WORKFLOW}" \
-          --commit "${COMMIT}" \
-          --event push \
-          --status success \
-          --limit 10 \
-          --json databaseId,headBranch \
-          --jq '[.[] | select(.headBranch | startswith("refs/tags/") | not)] | .[0].databaseId // empty')"
-
-        if [ -z "${run_id}" ]; then
-          run_id="$(gh run list \
-            --repo "${REPOSITORY}" \
-            --workflow "${WORKFLOW}" \
-            --commit "${COMMIT}" \
-            --status success \
-            --limit 1 \
-            --json databaseId \
-            --jq '.[0].databaseId // empty')"
-        fi
-
-        if [ -z "${run_id}" ]; then
-          echo "::notice::No successful '${WORKFLOW}' run found for ${COMMIT}, evaluating without source provenance"
+        # In base 10 whatever zeros the number starts with
+        elapsed=$(( $(date +%s) - STARTED ))
+        left=$(( 10#${EVALUATE_AFTER} - elapsed ))
+        if (( left <= 0 )); then
+          echo "The evidence took ${elapsed}s to gather, evaluate-after is ${EVALUATE_AFTER}s: not waiting"
           exit 0
         fi
-
-        gh run download "${run_id}" \
-          --repo "${REPOSITORY}" \
-          --name prov_metadata \
-          --dir slsa-source
-
-        bundle="slsa-source/signed_bundle.intoto.jsonl"
-        if [ -s "${bundle}" ]; then
-          echo "jsonl=${bundle}" >> "${GITHUB_OUTPUT}"
-        else
-          echo "::warning::Run ${run_id} of '${WORKFLOW}' has no signed_bundle.intoto.jsonl, evaluating without source provenance"
-        fi
+        echo "The evidence took ${elapsed}s to gather: waiting ${left}s more for other attesters, to evaluate ${EVALUATE_AFTER}s from the start"
+        sleep "${left}"
 
     # ------------------------------------------------------------------
     # Pack everything and evaluate the policy
@@ -314,11 +331,36 @@ runs:
     - name: Pack attestations
       uses: carabiner-dev/actions/bnd/pack@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
       with:
-        bundles: |
-          attestations/
-          ${{ steps.slsa-source.outputs.jsonl }}
+        bundles: attestations/
         output: attestations.jsonl
         upload-artifact: 'true'
+
+    # The evidence is what the action gathered, always, and what the
+    # collectors of the caller have for the commit: unless told otherwise,
+    # the attestation store of the repository, where the other workflows
+    # that attest it push. They are read here, after the wait for them,
+    # whoever they are.
+    - name: List the collectors
+      id: collectors
+      shell: bash
+      env:
+        COLLECTORS: ${{ inputs.collectors }}
+      run: |
+        set -euo pipefail
+
+        # One per line or comma separated, as AMPEL takes them in one flag
+        list="jsonl:attestations.jsonl"
+        while IFS= read -r line; do
+          # Trim the surrounding whitespace
+          collector="${line#"${line%%[![:space:]]*}"}"
+          collector="${collector%"${collector##*[![:space:]]}"}"
+          if [ -n "${collector}" ]; then
+            list+=",${collector}"
+          fi
+        done <<< "${COLLECTORS//,/$'\n'}"
+
+        echo "Reading the evidence from: ${list//,/, }"
+        echo "list=${list}" >> "${GITHUB_OUTPUT}"
 
     # The verdict of the job is that of the compliance check, so the
     # evaluation never fails it: failing here would leave no report.
@@ -326,7 +368,7 @@ runs:
       uses: $/ampel/verify
       with:
         subject: sha1:${{ github.sha }}
-        collector: jsonl:attestations.jsonl
+        collector: ${{ steps.collectors.outputs.list }}
         policy: ${{ inputs.policy }}
         attest: 'true'
         results-path: ampel.intoto.json
@@ -334,7 +376,7 @@ runs:
         push-attestation: 'true'
         push: ${{ inputs.push == 'true' && format('github:{0}', github.repository) || '' }}
         fail: 'false'
-        ampel-source-ref: ${{ inputs.ampel-source-ref }}
+        install-ampel: 'false'
 
     # ------------------------------------------------------------------
     # Compliance with the OSPS Baseline, as it is published
@@ -383,7 +425,7 @@ runs:
         results-path: compliance.intoto.json
         push: ${{ inputs.push == 'true' && format('github:{0}', github.repository) || '' }}
         fail: ${{ inputs.fail-on-policy }}
-        ampel-source-ref: ${{ inputs.ampel-source-ref }}
+        install-ampel: 'false'
 
     # Also when the check failed the job: that report is the one to read
     - name: Upload the compliance report

@@ -118,6 +118,13 @@ inputs:
     description: 'GitHub repository (owner/name) to build AMPEL from when `ampel-source-ref` is set'
     required: false
     default: 'policylabs/ampel'
+  install-ampel:
+    description: >
+      Install AMPEL before running it. Set to false when an earlier step
+      of the job installed the AMPEL to run, which is then taken from the
+      PATH: `ampel-version` and the `ampel-source-*` inputs are not read.
+    required: false
+    default: 'true'
 outputs:
   attestation:
     description: 'Path of the attestation of the check, empty when it was not attested'
@@ -131,19 +138,37 @@ runs:
     # The AMPEL version lives in one place, the default of install/ampel's
     # version input: it is passed on only when the caller sets it, since an
     # input passed on empty would replace that default.
-    - if: ${{ inputs.ampel-version == '' }}
+    - if: ${{ inputs.install-ampel == 'true' && inputs.ampel-version == '' }}
       name: 🔴🟡🟢 AMPEL Setup
       uses: $/install/ampel
       with:
         source-ref: ${{ inputs.ampel-source-ref }}
         source-repository: ${{ inputs.ampel-source-repository }}
-    - if: ${{ inputs.ampel-version != '' }}
+    - if: ${{ inputs.install-ampel == 'true' && inputs.ampel-version != '' }}
       name: 🔴🟡🟢 AMPEL Setup (pinned)
       uses: $/install/ampel
       with:
         version: ${{ inputs.ampel-version }}
         source-ref: ${{ inputs.ampel-source-ref }}
         source-repository: ${{ inputs.ampel-source-repository }}
+
+    # With install-ampel off the AMPEL to run is the one of the job: there
+    # has to be one, and a value that is neither is not taken for a no.
+    - if: ${{ inputs.install-ampel != 'true' }}
+      name: 🔴🟡🟢 AMPEL of the job
+      shell: bash
+      run: |
+        if [ "${INPUTS_INSTALL_AMPEL}" != "false" ]; then
+          echo "::error::install-ampel must be true or false; got: ${INPUTS_INSTALL_AMPEL}"
+          exit 1
+        fi
+        if ! command -v ampel >/dev/null 2>&1; then
+          echo "::error::install-ampel is false and there is no ampel on the PATH: install it in an earlier step of the job"
+          exit 1
+        fi
+        ampel version
+      env:
+        INPUTS_INSTALL_AMPEL: ${{ inputs.install-ampel }}
 
     - id: check
       name: Check compliance
