@@ -24,7 +24,6 @@
 #         id-token: write     # To sign the attestations keyless
 #         attestations: write # To push the results and the report to the attestation store
 #         contents: read
-#         actions: read       # Download the SLSA source provenance from another workflow run
 #       steps:
 #         - uses: policylabs/actions/osps-baseline@<sha> # <version>
 #
@@ -50,10 +49,6 @@ inputs:
     description: Branch to evaluate, defaults to the repository's default.
     required: false
     default: ''
-  slsa-source-workflow:
-    description: Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it.
-    required: false
-    default: SLSA Source
   collectors:
     description: >
       Where to read evidence from besides what the action gathers, named
@@ -331,69 +326,12 @@ runs:
         sleep "${left}"
 
     # ------------------------------------------------------------------
-    # SLSA source provenance, computed for this commit by another workflow
-    # ------------------------------------------------------------------
-    - name: Download SLSA source provenance
-      id: slsa-source
-      if: inputs.slsa-source-workflow != ''
-      env:
-        GH_TOKEN: ${{ github.token }}
-        REPOSITORY: ${{ github.repository }}
-        COMMIT: ${{ github.sha }}
-        WORKFLOW: ${{ inputs.slsa-source-workflow }}
-      shell: bash
-      run: |
-        set -euo pipefail
-
-        # Prefer a branch-push run: tag-push runs produce tag provenance
-        # that the policy chains cannot resolve.
-        run_id="$(gh run list \
-          --repo "${REPOSITORY}" \
-          --workflow "${WORKFLOW}" \
-          --commit "${COMMIT}" \
-          --event push \
-          --status success \
-          --limit 10 \
-          --json databaseId,headBranch \
-          --jq '[.[] | select(.headBranch | startswith("refs/tags/") | not)] | .[0].databaseId // empty')"
-
-        if [ -z "${run_id}" ]; then
-          run_id="$(gh run list \
-            --repo "${REPOSITORY}" \
-            --workflow "${WORKFLOW}" \
-            --commit "${COMMIT}" \
-            --status success \
-            --limit 1 \
-            --json databaseId \
-            --jq '.[0].databaseId // empty')"
-        fi
-
-        if [ -z "${run_id}" ]; then
-          echo "::notice::No successful '${WORKFLOW}' run found for ${COMMIT}, evaluating without source provenance"
-          exit 0
-        fi
-
-        gh run download "${run_id}" \
-          --repo "${REPOSITORY}" \
-          --name prov_metadata \
-          --dir slsa-source
-
-        bundle="slsa-source/signed_bundle.intoto.jsonl"
-        if [ -s "${bundle}" ]; then
-          echo "jsonl=${bundle}" >> "${GITHUB_OUTPUT}"
-        else
-          echo "::warning::Run ${run_id} of '${WORKFLOW}' has no signed_bundle.intoto.jsonl, evaluating without source provenance"
-        fi
-
-    # ------------------------------------------------------------------
     # Pack everything and evaluate the policy
     # ------------------------------------------------------------------
     - name: Pack attestations
       uses: carabiner-dev/actions/bnd/pack@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
       with:
-        bundles: |
-          attestations/
-          ${{ steps.slsa-source.outputs.jsonl }}
+        bundles: attestations/
         output: attestations.jsonl
         upload-artifact: 'true'
 

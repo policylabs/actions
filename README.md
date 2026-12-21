@@ -321,7 +321,6 @@ jobs:
       id-token: write     # To sign the attestations keyless
       attestations: write # To push the results and the report to the attestation store
       contents: read
-      actions: read       # Download the SLSA source provenance from another workflow run
     steps:
       - uses: policylabs/actions/osps-baseline@<sha> # <version>
 ```
@@ -340,7 +339,6 @@ jobs:
       id-token: write
       attestations: write
       contents: read
-      actions: read
     uses: policylabs/actions/.github/workflows/osps-baseline.yaml@<sha> # <version>
 ```
 
@@ -354,7 +352,6 @@ repository meets the level of the Baseline that was checked.
 | --- | --- | --- | --- |
 | `policy` | No | The OSPS Baseline policy set | AMPEL policy or policy set to evaluate the evidence against |
 | `branch` | No | The default branch | Branch to evaluate |
-| `slsa-source-workflow` | No | `SLSA Source` | Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it |
 | `collectors` | No | `github:` and the repository | Where to read evidence from besides what the action gathers, named as AMPEL's collectors are, one per line or comma separated. Set to an empty string to evaluate the evidence of the action alone |
 | `evaluate-after` | No | `300` | Seconds from the start of the action before the evidence is evaluated. Set to `0` to evaluate as soon as it is gathered: see [waiting for other attesters](#waiting-for-other-attesters) |
 | `baseline-version` | No | `v2026.08.28` | Version of the OSPS Baseline to check compliance with, a tag of `ossf/security-baseline` |
