@@ -6,7 +6,8 @@
 # Gathers signed evidence about the repository (SBOM, committed policy
 # files, GitHub settings, Scorecard, tests, vulnerabilities and VEX), packs
 # it into one attestations.jsonl and evaluates it with AMPEL against a
-# policy. The results, with the evidence they were drawn from, are then
+# policy, with what other workflows pushed to the attestation store of the
+# repository for the commit. The results, with the evidence they were drawn from, are then
 # checked against the OSPS Baseline as it is published, which gives the
 # compliance report: for every control of a level of the Baseline, whether
 # it was evaluated and how it ended.
@@ -388,11 +389,16 @@ runs:
 
     # The verdict of the job is that of the compliance check, so the
     # evaluation never fails it: failing here would leave no report.
+    #
+    # The evidence is what the action gathered and what the attestation
+    # store of the repository has for the commit, where the other
+    # workflows that attest it push: it is read here, after the wait for
+    # them, whoever they are.
     - name: Evaluate the policy
       uses: $/ampel/verify
       with:
         subject: sha1:${{ github.sha }}
-        collector: jsonl:attestations.jsonl
+        collector: jsonl:attestations.jsonl,github:${{ github.repository }}
         policy: ${{ inputs.policy }}
         attest: 'true'
         results-path: ampel.intoto.json

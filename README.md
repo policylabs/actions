@@ -295,7 +295,9 @@ steps:
    files, GitHub settings, Scorecard, tests, vulnerabilities and VEX) and
    packs it into one `attestations.jsonl`.
 2. It evaluates the evidence with 🔴🟡🟢 AMPEL against an OSPS Baseline
-   policy. The results are attested with the evidence they were drawn from.
+   policy, together with what the attestation store of the repository has
+   for the commit. The results are attested with the evidence they were
+   drawn from.
 3. It checks those results against the Baseline as it is published, which
    gives the compliance report: for every control of a level of the Baseline,
    whether it was evaluated and how it ended.
@@ -368,6 +370,12 @@ and waits for none by name. It holds the evaluation until `evaluate-after`
 seconds from its own start: the time it takes to set up and to gather its
 own evidence counts, so it only waits for what is left of them, and not at
 all when its own work took longer.
+
+What they attested is then read from the attestation store of the
+repository, by the commit: an attester has to push there, about the commit,
+for its evidence to be evaluated. Reading the store of a private repository
+needs the `attestations: read` permission, which `attestations: write`
+includes.
 
 #### Outputs
 
