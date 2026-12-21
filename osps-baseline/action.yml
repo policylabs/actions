@@ -94,7 +94,7 @@ inputs:
       one that does in policy.
     required: false
     # TODO: Drop the default once an AMPEL release has them
-    default: b9259fdea21602792e1f98f4aa122e9c801e9894
+    default: feabbd0081e4cec6d093e2c1ead2c8e1125d1ba1
 outputs:
   report-url:
     description: Address of the compliance report in the dashboard, when it was pushed
