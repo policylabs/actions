@@ -258,7 +258,7 @@ runs:
           > scorecard.intoto.json
 
     - name: Attest Scorecard results
-      uses: carabiner-dev/actions/bnd/sign@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/bnd/sign@510e1ad68488e5f7b357cfc3d553539f7c558aff # unpack v0.5.2, post v1.3.2
       with:
         json-path: scorecard.intoto.json
         output: attestations/scorecard.bundle.json
@@ -287,7 +287,7 @@ runs:
 
     - name: Attest OSV results
       if: hashFiles('osv-results.json') != ''
-      uses: carabiner-dev/actions/bnd/sign@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/bnd/sign@510e1ad68488e5f7b357cfc3d553539f7c558aff # unpack v0.5.2, post v1.3.2
       with:
         json-path: osv-results.json
         is-predicate: 'true'
