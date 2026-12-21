@@ -153,12 +153,14 @@ runs:
     # ------------------------------------------------------------------
     # One SBOM of the whole repository, attested about the repository at
     # the commit: the policies are evaluated on the commit, and an SBOM
-    # about one of its packages would not be found for it.
+    # about one of its packages would not be found for it. It is written in
+    # SPDX 3, which has the types of external reference the policies look
+    # for, and unpack signs it keyless as it writes it.
     - name: Generate the SBOM
       uses: carabiner-dev/actions/sbom/source@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
       with:
         unified: 'true'
-        format: spdx
+        format: spdx3
         files: 'true'
         sign: 'true'
         networking: full
