@@ -54,6 +54,16 @@ inputs:
     description: Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it.
     required: false
     default: SLSA Source
+  collectors:
+    description: >
+      Where to read evidence from besides what the action gathers, named
+      as AMPEL's collectors are, one per line or comma separated. The
+      default is the attestation store of the repository, where other
+      workflows that attest the commit push. AMPEL also reads from the
+      notes of a commit, a release and an OCI registry, among others. Set
+      to an empty string to evaluate the evidence of the action alone.
+    required: false
+    default: github:${{ github.repository }}
   evaluate-after:
     description: >
       Seconds from the start of the action before the evidence is
@@ -387,18 +397,40 @@ runs:
         output: attestations.jsonl
         upload-artifact: 'true'
 
+    # The evidence is what the action gathered, always, and what the
+    # collectors of the caller have for the commit: unless told otherwise,
+    # the attestation store of the repository, where the other workflows
+    # that attest it push. They are read here, after the wait for them,
+    # whoever they are.
+    - name: List the collectors
+      id: collectors
+      shell: bash
+      env:
+        COLLECTORS: ${{ inputs.collectors }}
+      run: |
+        set -euo pipefail
+
+        # One per line or comma separated, as AMPEL takes them in one flag
+        list="jsonl:attestations.jsonl"
+        while IFS= read -r line; do
+          # Trim the surrounding whitespace
+          collector="${line#"${line%%[![:space:]]*}"}"
+          collector="${collector%"${collector##*[![:space:]]}"}"
+          if [ -n "${collector}" ]; then
+            list+=",${collector}"
+          fi
+        done <<< "${COLLECTORS//,/$'\n'}"
+
+        echo "Reading the evidence from: ${list//,/, }"
+        echo "list=${list}" >> "${GITHUB_OUTPUT}"
+
     # The verdict of the job is that of the compliance check, so the
     # evaluation never fails it: failing here would leave no report.
-    #
-    # The evidence is what the action gathered and what the attestation
-    # store of the repository has for the commit, where the other
-    # workflows that attest it push: it is read here, after the wait for
-    # them, whoever they are.
     - name: Evaluate the policy
       uses: $/ampel/verify
       with:
         subject: sha1:${{ github.sha }}
-        collector: jsonl:attestations.jsonl,github:${{ github.repository }}
+        collector: ${{ steps.collectors.outputs.list }}
         policy: ${{ inputs.policy }}
         attest: 'true'
         results-path: ampel.intoto.json

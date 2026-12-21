@@ -43,6 +43,11 @@ on:
         type: string
         required: false
         default: SLSA Source
+      collectors:
+        description: Where to read evidence from besides what the job gathers, named as AMPEL's collectors are, one per line or comma separated. Set to an empty string to evaluate the evidence of the job alone.
+        type: string
+        required: false
+        default: github:${{ github.repository }}
       evaluate-after:
         description: Seconds from the start of the job before the evidence is evaluated, to give what else attests the commit, in other workflows, the time to finish. Set to 0 to evaluate as soon as the evidence is gathered.
         type: number
@@ -100,6 +105,7 @@ jobs:
           policy: ${{ inputs.policy }}
           branch: ${{ inputs.branch }}
           slsa-source-workflow: ${{ inputs.slsa-source-workflow }}
+          collectors: ${{ inputs.collectors }}
           evaluate-after: ${{ inputs.evaluate-after }}
           baseline-version: ${{ inputs.baseline-version }}
           level: ${{ inputs.level }}

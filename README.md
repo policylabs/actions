@@ -295,8 +295,8 @@ steps:
    files, GitHub settings, Scorecard, tests, vulnerabilities and VEX) and
    packs it into one `attestations.jsonl`.
 2. It evaluates the evidence with 🔴🟡🟢 AMPEL against an OSPS Baseline
-   policy, together with what the attestation store of the repository has
-   for the commit. The results are attested with the evidence they were
+   policy, together with what its `collectors` have for the commit: unless
+   told otherwise, the attestation store of the repository. The results are attested with the evidence they were
    drawn from.
 3. It checks those results against the Baseline as it is published, which
    gives the compliance report: for every control of a level of the Baseline,
@@ -355,6 +355,7 @@ repository meets the level of the Baseline that was checked.
 | `policy` | No | The OSPS Baseline policy set | AMPEL policy or policy set to evaluate the evidence against |
 | `branch` | No | The default branch | Branch to evaluate |
 | `slsa-source-workflow` | No | `SLSA Source` | Name of the workflow that computes the SLSA source provenance for each push. Set to an empty string to skip fetching it |
+| `collectors` | No | `github:` and the repository | Where to read evidence from besides what the action gathers, named as AMPEL's collectors are, one per line or comma separated. Set to an empty string to evaluate the evidence of the action alone |
 | `evaluate-after` | No | `300` | Seconds from the start of the action before the evidence is evaluated. Set to `0` to evaluate as soon as it is gathered: see [waiting for other attesters](#waiting-for-other-attesters) |
 | `baseline-version` | No | `v2026.08.28` | Version of the OSPS Baseline to check compliance with, a tag of `ossf/security-baseline` |
 | `level` | No | `maturity-1` | Level of the Baseline to check: `maturity-1`, `maturity-2` or `maturity-3` |
@@ -376,6 +377,20 @@ repository, by the commit: an attester has to push there, about the commit,
 for its evidence to be evaluated. Reading the store of a private repository
 needs the `attestations: read` permission, which `attestations: write`
 includes.
+
+A project that keeps attestations elsewhere names where in `collectors`,
+as AMPEL's collectors are named: the notes of a commit, a release and an
+OCI registry are among what it reads. The list replaces the default, so
+the store is named again to keep it, here with that of another repository.
+The evidence of the action is always evaluated:
+
+```yaml
+      - uses: policylabs/actions/osps-baseline@<sha> # <version>
+        with:
+          collectors: |
+            github:${{ github.repository }}
+            github:example-org/attestations
+```
 
 #### Outputs
 
