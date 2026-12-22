@@ -83,6 +83,13 @@ inputs:
       (e.g. "key:value,key2:value2").
     required: false
     default: ""
+  context-file:
+    description: >
+      Path to a YAML file of contextual values for the policy, one
+      name: value per line. A value in context stands over the same one in
+      the file.
+    required: false
+    default: ""
   results:
     description: >
       What to write to the workflow step summary: "report" renders the full
@@ -211,6 +218,13 @@ runs:
         if [ -n "${INPUTS_CONTEXT}" ]; then
           ctx_flags=(--context "${INPUTS_CONTEXT}")
         fi
+        if [ -n "${INPUTS_CONTEXT_FILE}" ]; then
+          if [ ! -f "${INPUTS_CONTEXT_FILE}" ]; then
+            echo "::error::context-file not found: ${INPUTS_CONTEXT_FILE}"
+            exit 1
+          fi
+          ctx_flags+=(--context-yaml "@${INPUTS_CONTEXT_FILE}")
+        fi
 
         # The repositories to push the results attestation to: one per line
         # or comma-separated.
@@ -310,6 +324,7 @@ runs:
         exit "${rc}"
       env:
         INPUTS_CONTEXT: ${{ inputs.context }}
+        INPUTS_CONTEXT_FILE: ${{ inputs.context-file }}
         INPUTS_KEY: ${{ inputs.key }}
         INPUTS_KEYDATA: ${{ inputs.keydata }}
         INPUTS_SUBJECT: ${{ inputs.subject }}

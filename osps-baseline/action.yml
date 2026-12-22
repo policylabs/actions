@@ -85,6 +85,21 @@ inputs:
     description: Fail the job when the repository does not meet the level of the Baseline checked
     required: false
     default: 'false'
+  context:
+    description: >
+      Values for the policies that take them, one name: value per line, as
+      the paths of the files that look like secrets and are not:
+      secrets_allowed_files: testdata/**. A value here stands over the same
+      one in context-file.
+    required: false
+    default: ''
+  context-file:
+    description: >
+      Path in the repository to a YAML file with values for the policies
+      that take them, one name: value per line. The default is read when
+      the repository has it; another has to exist.
+    required: false
+    default: .github/osps-baseline.yaml
   ampel-source-ref:
     description: >
       Commit of AMPEL to build and run. The compliance report, the evidence
@@ -94,7 +109,7 @@ inputs:
       one that does in policy.
     required: false
     # TODO: Drop the default once an AMPEL release has them
-    default: feabbd0081e4cec6d093e2c1ead2c8e1125d1ba1
+    default: 2af223e9ce2d75ec04232233ba8c57593e855322
 outputs:
   report-url:
     description: Address of the compliance report in the dashboard, when it was pushed
@@ -364,6 +379,76 @@ runs:
         echo "Reading the evidence from: ${list//,/, }"
         echo "list=${list}" >> "${GITHUB_OUTPUT}"
 
+    # Some policies take values from who runs them: the files that look
+    # like secrets and are not, a score to reach. The repository gives them
+    # in a file, in the workflow or both, and what the workflow says stands.
+    # The values a policy ran with are in the results.
+    - name: Read the context values
+      id: context
+      shell: bash
+      env:
+        CONTEXT: ${{ inputs.context }}
+        CONTEXT_FILE: ${{ inputs.context-file }}
+        DEFAULT_CONTEXT_FILE: .github/osps-baseline.yaml
+      run: |
+        set -euo pipefail
+
+        # The file is one of the repository: a path in it, to a regular file
+        # that is not a link out of it.
+        file=""
+        if [ -n "${CONTEXT_FILE}" ]; then
+          if [[ "${CONTEXT_FILE}" == /* || "${CONTEXT_FILE}" =~ (^|/)\.\.(/|$) ]]; then
+            echo "::error::context-file is a path in the repository, not '${CONTEXT_FILE}'"
+            exit 1
+          fi
+          if [ -f "${CONTEXT_FILE}" ] && [ ! -L "${CONTEXT_FILE}" ]; then
+            file="${CONTEXT_FILE}"
+          elif [ "${CONTEXT_FILE}" != "${DEFAULT_CONTEXT_FILE}" ]; then
+            echo "::error::context-file not found, or not a regular file: ${CONTEXT_FILE}"
+            exit 1
+          fi
+        fi
+
+        # The values of the workflow go in one flag, as AMPEL takes them:
+        # name:value pairs separated by commas, each quoted so that a comma
+        # or a quote in a value stays in it.
+        list=""
+        count=0
+        while IFS= read -r line; do
+          # Trim the surrounding whitespace, skip the empty and the comments
+          line="${line#"${line%%[![:space:]]*}"}"
+          line="${line%"${line##*[![:space:]]}"}"
+          if [ -z "${line}" ] || [[ "${line}" == \#* ]]; then
+            continue
+          fi
+          if ! [[ "${line}" =~ ^([A-Za-z_][A-Za-z0-9_]*)[[:space:]]*:[[:space:]]*(.*)$ ]]; then
+            echo "::error::context takes one name: value per line, not '${line}'"
+            exit 1
+          fi
+          name="${BASH_REMATCH[1]}"
+          value="${BASH_REMATCH[2]}"
+          # A value may come quoted, as in YAML
+          if [[ "${value}" =~ ^\"(.*)\"$ || "${value}" =~ ^\'(.*)\'$ ]]; then
+            value="${BASH_REMATCH[1]}"
+          fi
+          pair="${name}:${value}"
+          list+="${list:+,}\"${pair//\"/\"\"}\""
+          count=$((count + 1))
+          echo "Context value from the workflow: ${name}"
+        done <<< "${CONTEXT}"
+
+        if [ -n "${file}" ]; then
+          echo "Context values from the repository: ${file}"
+        fi
+        if [ -z "${file}" ] && [ "${count}" -eq 0 ]; then
+          echo "No context values given"
+        fi
+
+        {
+          echo "file=${file}"
+          echo "list=${list}"
+        } >> "${GITHUB_OUTPUT}"
+
     # The verdict of the job is that of the compliance check, so the
     # evaluation never fails it: failing here would leave no report.
     - name: Evaluate the policy
@@ -372,6 +457,8 @@ runs:
         subject: sha1:${{ github.sha }}
         collector: ${{ steps.collectors.outputs.list }}
         policy: ${{ inputs.policy }}
+        context: ${{ steps.context.outputs.list }}
+        context-file: ${{ steps.context.outputs.file }}
         attest: 'true'
         results-path: ampel.intoto.json
         embed-evidence: 'true'
