@@ -172,7 +172,7 @@ runs:
     # SPDX 3, which has the types of external reference the policies look
     # for, and unpack signs it keyless as it writes it.
     - name: Generate the SBOM
-      uses: carabiner-dev/actions/sbom/source@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/sbom/source@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
       with:
         unified: 'true'
         format: spdx3
@@ -207,7 +207,7 @@ runs:
 
     - name: Attest Security Insights
       if: steps.security-insights.outputs.path != ''
-      uses: carabiner-dev/actions/bnd/commit@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/bnd/commit@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
       with:
         path: ${{ steps.security-insights.outputs.path }}
         type: https://github.com/ossf/security-insights-spec
@@ -215,7 +215,7 @@ runs:
 
     - name: Attest OpenEoX
       if: hashFiles('.openeox.json') != ''
-      uses: carabiner-dev/actions/bnd/commit@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/bnd/commit@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
       with:
         path: .openeox.json
         type: https://docs.oasis-open.org/openeox/core/v1.0
@@ -226,14 +226,14 @@ runs:
     # ------------------------------------------------------------------
     - name: Attest organization settings
       if: github.event.organization.login != ''
-      uses: carabiner-dev/actions/snappy/snap@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/snappy/snap@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
       with:
         spec: builtin:github/org.yaml
         vars: ORG=${{ github.event.organization.login }}
         output: attestations/org.bundle.json
 
     - name: Attest branch rules
-      uses: carabiner-dev/actions/snappy/snap@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/snappy/snap@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
       with:
         spec: builtin:github/branch-rules.yaml
         vars: |
@@ -243,7 +243,7 @@ runs:
         output: attestations/branch.bundle.json
 
     - name: Attest repository settings
-      uses: carabiner-dev/actions/snappy/snap@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/snappy/snap@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
       with:
         spec: builtin:github/repo.yaml
         vars: |
@@ -257,7 +257,7 @@ runs:
     # installer goes away once it can.
     # ------------------------------------------------------------------
     - name: Install Scorecard
-      uses: carabiner-dev/actions/install/scorecard@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/install/scorecard@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
 
     - name: Run Scorecard
       env:
@@ -273,7 +273,7 @@ runs:
           > scorecard.intoto.json
 
     - name: Attest Scorecard results
-      uses: carabiner-dev/actions/bnd/sign@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/bnd/sign@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
       with:
         json-path: scorecard.intoto.json
         output: attestations/scorecard.bundle.json
@@ -283,7 +283,7 @@ runs:
     # ------------------------------------------------------------------
     - name: Attest tests
       if: hashFiles('go.mod') != ''
-      uses: carabiner-dev/actions/beaker/tests@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/beaker/tests@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
       with:
         output: attestations/tests.bundle.json
 
@@ -302,7 +302,7 @@ runs:
 
     - name: Attest OSV results
       if: hashFiles('osv-results.json') != ''
-      uses: carabiner-dev/actions/bnd/sign@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/bnd/sign@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
       with:
         json-path: osv-results.json
         is-predicate: 'true'
@@ -311,7 +311,7 @@ runs:
         output: attestations/osv-results.bundle.json
 
     - name: Attest VEX document
-      uses: carabiner-dev/actions/vexflow/assemble@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/vexflow/assemble@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
       with:
         branch: ${{ inputs.branch || github.event.repository.default_branch }}
         output: attestations/openvex.bundle.json
@@ -346,7 +346,7 @@ runs:
     # Pack everything and evaluate the policy
     # ------------------------------------------------------------------
     - name: Pack attestations
-      uses: carabiner-dev/actions/bnd/pack@92eb01818208266317aa92d68262e1c87437006a # unpack v0.5.2, post v1.3.2
+      uses: carabiner-dev/actions/bnd/pack@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
       with:
         bundles: attestations/
         output: attestations.jsonl
