@@ -361,6 +361,8 @@ repository meets the level of the Baseline that was checked.
 | `fail-on-policy` | No | `false` | Fail the job when the repository does not meet the level of the Baseline checked |
 | `context` | No | `""` | Values for the policies that take them, one `name: value` per line: see [values for the policies](#values-for-the-policies) |
 | `context-file` | No | `.github/osps-baseline.yaml` | Path in the repository to a YAML file with values for the policies. The default is read when the repository has it; another has to exist |
+| `sbom-codebases` | No | `""` | Codebases of the repository to put in the SBOM, by their IDs as `unpack ls` names them (`golang:.`, `npm:frontend`), one per line. When empty, every codebase unpack finds |
+| `sbom-ignore` | No | `""` | Path patterns to leave out of the SBOM, one per line, as those of test fixtures that look like codebases (`testdata`). Nothing under them is read: neither codebases nor files |
 | `ampel-source-ref` | No | A commit of AMPEL's `main` | Commit of AMPEL to build and run. What the action needs is not in an AMPEL release yet; set to an empty string to install the release instead |
 
 
