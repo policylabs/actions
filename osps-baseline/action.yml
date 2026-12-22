@@ -100,6 +100,20 @@ inputs:
       the repository has it; another has to exist.
     required: false
     default: .github/osps-baseline.yaml
+  sbom-codebases:
+    description: >
+      Codebases of the repository to put in the SBOM, by their IDs as
+      unpack ls names them (golang:., npm:frontend), one per line. When
+      empty, every codebase unpack finds.
+    required: false
+    default: ''
+  sbom-ignore:
+    description: >
+      Path patterns to leave out of the SBOM, one per line, as those of
+      test fixtures that look like codebases (testdata). Nothing under
+      them is read: neither codebases nor files.
+    required: false
+    default: ''
   ampel-source-ref:
     description: >
       Commit of AMPEL to build and run. The compliance report, the evidence
@@ -171,6 +185,9 @@ runs:
     # about one of its packages would not be found for it. It is written in
     # SPDX 3, which has the types of external reference the policies look
     # for, and unpack signs it keyless as it writes it.
+    # A repository narrows what goes in it with sbom-codebases and
+    # sbom-ignore: unpack resolves every codebase it finds, also one that is
+    # a fixture of the tests, and fails when one cannot be resolved.
     - name: Generate the SBOM
       uses: carabiner-dev/actions/sbom/source@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
       with:
@@ -179,6 +196,8 @@ runs:
         files: 'true'
         sign: 'true'
         networking: full
+        codebases: ${{ inputs.sbom-codebases }}
+        ignore: ${{ inputs.sbom-ignore }}
         output-path: attestations/
 
     # ------------------------------------------------------------------

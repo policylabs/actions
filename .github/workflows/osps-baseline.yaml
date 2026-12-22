@@ -77,6 +77,16 @@ on:
         type: string
         required: false
         default: .github/osps-baseline.yaml
+      sbom-codebases:
+        description: Codebases of the repository to put in the SBOM, by their IDs as unpack ls names them (golang:., npm:frontend), one per line. When empty, every codebase unpack finds.
+        type: string
+        required: false
+        default: ''
+      sbom-ignore:
+        description: "Path patterns to leave out of the SBOM, one per line, as those of test fixtures that look like codebases (testdata). Nothing under them is read: neither codebases nor files."
+        type: string
+        required: false
+        default: ''
       ampel-source-ref:
         description: Commit of AMPEL to build and run, until a release has what the action needs. Set to an empty string to install the release instead, with a policy set it can load.
         type: string
@@ -115,4 +125,6 @@ jobs:
           fail-on-policy: ${{ inputs.fail-on-policy }}
           context: ${{ inputs.context }}
           context-file: ${{ inputs.context-file }}
+          sbom-codebases: ${{ inputs.sbom-codebases }}
+          sbom-ignore: ${{ inputs.sbom-ignore }}
           ampel-source-ref: ${{ inputs.ampel-source-ref }}
