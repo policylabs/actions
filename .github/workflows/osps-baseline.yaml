@@ -67,12 +67,22 @@ on:
         type: boolean
         required: false
         default: false
+      context:
+        description: "Values for the policies that take them, one name: value per line, as secrets_allowed_files: testdata/**. A value here stands over the same one in context-file."
+        type: string
+        required: false
+        default: ''
+      context-file:
+        description: "Path in the repository to a YAML file with values for the policies that take them, one name: value per line. The default is read when the repository has it; another has to exist."
+        type: string
+        required: false
+        default: .github/osps-baseline.yaml
       ampel-source-ref:
         description: Commit of AMPEL to build and run, until a release has what the action needs. Set to an empty string to install the release instead, with a policy set it can load.
         type: string
         required: false
         # TODO: Drop the default once an AMPEL release has them
-        default: feabbd0081e4cec6d093e2c1ead2c8e1125d1ba1
+        default: 2af223e9ce2d75ec04232233ba8c57593e855322
     outputs:
       report-url:
         description: Address of the compliance report in the dashboard, when it was pushed
@@ -103,4 +113,6 @@ jobs:
           level: ${{ inputs.level }}
           push: ${{ inputs.push }}
           fail-on-policy: ${{ inputs.fail-on-policy }}
+          context: ${{ inputs.context }}
+          context-file: ${{ inputs.context-file }}
           ampel-source-ref: ${{ inputs.ampel-source-ref }}

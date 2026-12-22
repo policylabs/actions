@@ -276,6 +276,7 @@ this action verifies.
 | `collector` | Yes | - | AMPEL collectors to read the attestations about the file from, one per line |
 | `policy` | Yes | - | AMPEL policy or policy set to verify the file with |
 | `context` | No | `""` | Context values for the policy, one `KEY:VALUE` per line |
+| `context-file` | No | `""` | Path to a YAML file of context values for the policy, one `name: value` per line. A value in `context` stands over the same one in the file |
 | `signers` | No | `""` | Identities trusted to sign the attestations, one signer spec per line |
 
 #### Outputs
@@ -358,7 +359,40 @@ repository meets the level of the Baseline that was checked.
 | `level` | No | `maturity-1` | Level of the Baseline to check: `maturity-1`, `maturity-2` or `maturity-3` |
 | `push` | No | `true` | Push the results and the compliance report to the attestation store of the repository. Without it the job does not need `attestations: write` |
 | `fail-on-policy` | No | `false` | Fail the job when the repository does not meet the level of the Baseline checked |
+| `context` | No | `""` | Values for the policies that take them, one `name: value` per line: see [values for the policies](#values-for-the-policies) |
+| `context-file` | No | `.github/osps-baseline.yaml` | Path in the repository to a YAML file with values for the policies. The default is read when the repository has it; another has to exist |
 | `ampel-source-ref` | No | A commit of AMPEL's `main` | Commit of AMPEL to build and run. What the action needs is not in an AMPEL release yet; set to an empty string to install the release instead |
+
+
+#### Values for the policies
+
+Some policies of the Baseline take values from the repository they evaluate.
+The one that looks for files named as secrets, for example, takes the paths
+of those that are not: the keys and certificates the tests use.
+
+Give them in a file of the repository, `.github/osps-baseline.yaml` unless
+`context-file` names another, one `name: value` per line:
+
+```yaml
+# The test fixtures hold no secret
+secrets_allowed_files: testdata/** **/fixtures/*.key
+```
+
+or in the workflow, in `context`, in the same form:
+
+```yaml
+    uses: policylabs/actions/.github/workflows/osps-baseline.yaml@<sha> # <version>
+    with:
+      context: |
+        secrets_allowed_files: testdata/** **/fixtures/*.key
+```
+
+With both, a value in the workflow stands over the same one in the file. The
+names are those of the context values of the policies, which their
+documentation lists. A value the policy set fixes cannot be changed here.
+
+The values a policy ran with are recorded in the results, so the report
+shows what a repository left out.
 
 #### Waiting for other attesters
 
