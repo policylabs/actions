@@ -104,7 +104,7 @@ runs:
     - if: inputs.source-ref != ''
       name: Determine Go versions
       id: go-versions
-      uses: carabiner-dev/actions/go/versions@da696f710281d8498b71b8c1ea43e309fc0cc26a # post v1.3.2
+      uses: carabiner-dev/actions/go/versions@e7a7a184d308c103a13f64ba2c0296490bdeb8be # post v1.3.2
       with:
         go-mod-path: ${{ steps.source.outputs.src }}/go.mod
 
