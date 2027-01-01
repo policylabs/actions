@@ -226,7 +226,7 @@ runs:
 
     - name: Attest Security Insights
       if: steps.security-insights.outputs.path != ''
-      uses: carabiner-dev/actions/bnd/commit@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
+      uses: carabiner-dev/actions/bnd/commit@e7a7a184d308c103a13f64ba2c0296490bdeb8be # unpack v0.6.0, post v1.3.2
       with:
         path: ${{ steps.security-insights.outputs.path }}
         type: https://github.com/ossf/security-insights-spec
@@ -234,7 +234,7 @@ runs:
 
     - name: Attest OpenEoX
       if: hashFiles('.openeox.json') != ''
-      uses: carabiner-dev/actions/bnd/commit@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
+      uses: carabiner-dev/actions/bnd/commit@e7a7a184d308c103a13f64ba2c0296490bdeb8be # unpack v0.6.0, post v1.3.2
       with:
         path: .openeox.json
         type: https://docs.oasis-open.org/openeox/core/v1.0
