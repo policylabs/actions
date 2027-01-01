@@ -330,7 +330,7 @@ runs:
         output: attestations/osv-results.bundle.json
 
     - name: Attest VEX document
-      uses: carabiner-dev/actions/vexflow/assemble@da696f710281d8498b71b8c1ea43e309fc0cc26a # unpack v0.6.0, post v1.3.2
+      uses: carabiner-dev/actions/vexflow/assemble@e7a7a184d308c103a13f64ba2c0296490bdeb8be # unpack v0.6.0, post v1.3.2
       with:
         branch: ${{ inputs.branch || github.event.repository.default_branch }}
         output: attestations/openvex.bundle.json
